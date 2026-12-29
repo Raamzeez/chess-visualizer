@@ -20,6 +20,8 @@ import {
   Box,
   Grid2X2,
   ArrowUpRight,
+  Library,
+  Pencil,
 } from 'lucide-react'
 import {
   sample,
@@ -35,6 +37,7 @@ import {
   outlook,
   outcome,
 } from './chess'
+import { restore, save, remember, title, timestamp, positionFor } from './library'
 import { analyze } from './engine'
 import Board, { glyph } from './Board'
 import '@fontsource-variable/inter'
@@ -92,13 +95,77 @@ function Modal({ title, close, children }) {
     </dialog>
   )
 }
+function Games({ entries, active, open, rename, close }) {
+  const [editing, setEditing] = useState(null)
+  const [error, fail] = useState(false)
+  return (
+    <Modal title="My games" close={close}>
+      <p>
+        {entries.length
+          ? 'Saved in this browser, newest first.'
+          : 'Import a PGN to save your first game in this browser.'}
+      </p>
+      {error && <p role="alert">This game couldn’t be read. Try importing the PGN again.</p>}
+      {entries.map((entry) =>
+        editing === entry.id ? (
+          <form
+            className="row savedGame"
+            key={entry.id}
+            onSubmit={(e) => {
+              e.preventDefault()
+              rename(entry, e.currentTarget.elements.title.value.trim())
+              setEditing(null)
+            }}
+          >
+            <input
+              className="gameName"
+              aria-label="Game name"
+              name="title"
+              autoFocus
+              defaultValue={entry.name}
+              placeholder={timestamp(entry)}
+            />
+            <button className="primary">Save</button>
+            <IconButton type="button" name="Cancel" onClick={() => setEditing(null)}>
+              <X />
+            </IconButton>
+          </form>
+        ) : (
+          <div className="row savedGame" key={entry.id}>
+            <button
+              className="openGame"
+              aria-current={entry.id === active?.id}
+              onClick={() => {
+                try {
+                  open(entry)
+                } catch {
+                  fail(true)
+                }
+              }}
+            >
+              <strong>{title(entry)}</strong>
+              <small>
+                {entry.w} vs {entry.b}
+              </small>
+              {entry.name && <small>{timestamp(entry)}</small>}
+            </button>
+            <IconButton name={'Rename ' + title(entry)} onClick={() => setEditing(entry.id)}>
+              <Pencil />
+            </IconButton>
+          </div>
+        ),
+      )}
+    </Modal>
+  )
+}
+
 function Import({ close, load }) {
+  const [name, setName] = useState('')
   const [text, set] = useState(''),
     [error, fail] = useState('')
   function submit() {
     try {
-      load(parseGame(text), 0)
-      close()
+      load(parseGame(text), text.trim(), name.trim())
     } catch {
       fail(
         'Couldn’t read this game. Paste one standard chess PGN, including the move numbers. Check for missing or illegal moves.',
@@ -107,7 +174,16 @@ function Import({ close, load }) {
   }
   return (
     <Modal title="Import game" close={close}>
-      <p>Paste your game from Chess.com or Lichess. All analysis runs on this device.</p>
+      <p>Paste your PGN from Chess.com or Lichess. Games are saved and analyzed in this browser.</p>
+      <label className="nameLabel">
+        Game name <small>Optional</small>
+        <input
+          className="gameName"
+          placeholder="Use the current date and time"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
       <textarea
         aria-label="PGN"
         placeholder={'[White "Player 1"]\n[Black "Player 2"]\n\n1. e4 e5 2. Nf3 Nc6 …'}
@@ -135,13 +211,7 @@ function Import({ close, load }) {
           Analyze game <ArrowRight />
         </button>
       </div>
-      <button
-        className="example"
-        onClick={() => {
-          load(parseGame(sample), 17)
-          close()
-        }}
-      >
+      <button className="example" onClick={() => load(parseGame(sample))}>
         Review the sample game
       </button>
     </Modal>
@@ -474,8 +544,13 @@ function Moments({ moves, reviews, go }) {
   )
 }
 function App() {
-  const [game, setGame] = useState(() => parseGame(sample)),
-    [index, setIndex] = useState(17),
+  const [initial] = useState(restore)
+  const [entries, setEntries] = useState(initial.games)
+  const [activeId, setActiveId] = useState(initial.active?.id)
+  const active = entries.find((entry) => entry.id === activeId)
+  const [warning, setWarning] = useState(initial.warning)
+  const [game, setGame] = useState(initial.game),
+    [index, setIndex] = useState(Math.max(0, initial.position - 1)),
     [reviews, setReviews] = useState({})
   const [three, setThree] = useState(true),
     [available, setAvailable] = useState(true),
@@ -489,7 +564,7 @@ function App() {
     [path, setPath] = useState(null),
     [step, setStep] = useState(0),
     [playing, play] = useState(false),
-    [begin, setBegin] = useState(false)
+    [begin, setBegin] = useState(initial.position === 0)
   const [ready, setReady] = useState(false)
   const [lessonStep, setLessonStep] = useState(null)
   const current = useRef(index)
@@ -515,12 +590,44 @@ function App() {
     play(false)
     setMoments(false)
   }
-  function load(g, i) {
+  function openGame(g, entry) {
+    const position = positionFor(entry, g)
     reset()
     setGame(g)
-    go(i)
+    setActiveId(entry?.id)
+    go(Math.max(0, position - 1))
+    setBegin(position === 0)
     flip(false)
+    show('')
   }
+  function storeEntry(entry) {
+    try {
+      save(entry)
+    } catch {
+      setWarning(true)
+    }
+    setEntries((list) =>
+      list.some((e) => e.id === entry.id)
+        ? list.map((e) => (e.id === entry.id ? entry : e))
+        : [entry, ...list],
+    )
+  }
+  function load(g, pgn, name) {
+    if (!pgn) return openGame(g)
+    const existing = entries.find((e) => e.pgn === pgn)
+    const entry = existing
+      ? { ...existing, name: name || existing.name }
+      : { id: Date.now(), pgn, name, w: g.w, b: g.b }
+    storeEntry(entry)
+    openGame(g, entry)
+  }
+  useEffect(() => {
+    try {
+      remember(activeId, begin ? 0 : index + 1)
+    } catch {
+      setWarning(true)
+    }
+  }, [activeId, index, begin])
   useEffect(
     () =>
       analyze(
@@ -613,6 +720,18 @@ function App() {
               <span className={'dot ' + (error ? 'red' : 'green')} />
               {status}
             </button>
+            <button
+              className="gamesButton"
+              aria-label="My games"
+              title="My games"
+              onClick={() => {
+                play(false)
+                show('games')
+              }}
+            >
+              <Library />
+              <span>My games</span>
+            </button>
             <IconButton
               name="Settings"
               onClick={() => {
@@ -637,6 +756,11 @@ function App() {
       </header>
       {!complete && !error && (
         <progress aria-label="Analysis progress" value={count} max={moves.length} />
+      )}
+      {warning && (
+        <div role="alert" className="shell">
+          Browser storage is unavailable or full. Changes may be lost on refresh.
+        </div>
       )}
       <main className="shell">
         <div className="stage">
@@ -737,16 +861,24 @@ function App() {
       </main>
       <footer className="shell row">
         <span>
-          {game.sample
-            ? 'Sample game · Opera Game, 1858'
-            : game.result && game.result !== '*'
-              ? 'Result · ' + game.result
-              : 'Imported game'}
+          {active ? title(active) : 'Sample game · Opera Game, 1858'}
+          {active && game.result && game.result !== '*' && ' · ' + game.result}
         </span>
         <a href="https://github.com/Raamzeez/chess-visualizer">
           View source <ArrowUpRight />
         </a>
       </footer>
+      {dialog === 'games' && (
+        <Games
+          {...{ entries, active }}
+          rename={(entry, name) => storeEntry({ ...entry, name })}
+          close={() => show('')}
+          open={(entry) => {
+            if (active?.id === entry.id) show('')
+            else openGame(parseGame(entry.pgn), entry)
+          }}
+        />
+      )}
       {dialog === 'import' && <Import close={() => show('')} load={load} />}
       {dialog === 'settings' && (
         <Modal title="Settings" close={() => show('')}>

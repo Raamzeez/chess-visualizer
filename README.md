@@ -4,6 +4,7 @@
 
 ## Review a game
 
+- **My games** lists imports by date, newest first. Enter a name when importing or use the pencil to rename a saved game. Leave it blank for a local timestamp. Reimporting identical PGN text reopens the same entry.
 - Choose **Key moments** and filter to your color. The biggest evaluation swings appear first. Select any move on the graph or in the move list to review it.
 - **Played** shows the game move. **Reply** previews what the opponent could do. A red arrow highlights an immediate threat. Choose **Show capture** to see the piece disappear.
 - **Instead** goes back to the original position and shows the recommended move in green. **Why** highlights what changes, such as a new attack or an open path. When there is no clear tactical explanation, **Next** previews a possible reply. The steps depend on the position.
@@ -15,7 +16,7 @@
 
 ## How it works
 
-Stockfish runs in a single Web Worker on your device. No account, API key, or daily quota is required. The app keeps your PGN in memory and never sends it to the host. Refreshing clears the game.
+Stockfish runs in a single Web Worker on your device. No account, API key, or daily quota is required. The app stores your PGNs, game names and last reviewed moves in local storage in this browser. It never sends them to the host. Refreshing restores the active game and move and starts fresh analysis. Clearing site data removes your games. Other devices and browser profiles have separate libraries.
 
 For every position before a move, Knightline requests up to three principal variations from Stockfish. If the played move is missing, a second search considers that move alone. The selected position gets priority after the current search. The graph shows the scores for played moves.
 

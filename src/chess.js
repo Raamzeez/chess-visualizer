@@ -16,7 +16,7 @@ export function parseGame(pgn) {
   if (!moves.length) throw new Error('No moves found')
   const tags = game.getHeaders()
   const name = (key) => (tags[key] && tags[key] !== '?' ? tags[key] : key)
-  return { sample: pgn === sample, w: name('White'), b: name('Black'), result: tags.Result, moves }
+  return { w: name('White'), b: name('Black'), result: tags.Result, moves }
 }
 
 export const pieces = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }

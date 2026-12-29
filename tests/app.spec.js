@@ -87,3 +87,70 @@ test('the lesson shows one threat at a time and restores the board after the cap
   await button('Next move').click()
   await expect(page.getByRole('heading', { name: '10. Nxb5' })).toBeVisible()
 })
+
+test('refresh restores the last game, move and edited name across imports', async ({ page }) => {
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await page.goto('/')
+  await button('Import PGN').click()
+  await page
+    .getByLabel('PGN', { exact: true })
+    .fill('[White "Alice"]\n[Black "Bob"]\n\n1. e4 e5 2. Nf3 *')
+  await button('Analyze game').click()
+  await button('Go to end').click()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '2. Nf3' })).toBeVisible()
+  await button('My games').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: /\d+:\d+.*Alice vs Bob/ })).toBeVisible()
+  await dialog.getByRole('button', { name: /Rename/ }).click()
+  await page.getByLabel('Game name').fill('Friday blitz')
+  await button('Save').click()
+  await button('Close').click()
+  await button('Import PGN').click()
+  await page.getByLabel('Game name').fill('Rematch')
+  await page.getByLabel('PGN', { exact: true }).fill('1. d4 d5 *')
+  await button('Analyze game').click()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '1. d4' })).toBeVisible()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await button('My games').click()
+  await expect(dialog.getByRole('button', { name: /^Rematch/ })).toBeVisible()
+  await dialog.getByRole('button', { name: /^Friday blitz/ }).click()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '2. Nf3' })).toBeVisible()
+  await expect(page.getByText('Friday blitz', { exact: false })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+})
+
+test('reimport preserves the name and starting position without duplicating the game', async ({
+  page,
+}) => {
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await page.goto('/')
+  for (const name of ['Morning game', '']) {
+    await button('Import PGN').click()
+    await page.getByLabel('Game name').fill(name)
+    await page.getByLabel('PGN', { exact: true }).fill('1. d4 Nf6 *')
+    await button('Analyze game').click()
+    if (name) await button('Go to start').click()
+  }
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Starting position' })).toBeVisible()
+  await button('My games').click()
+  await expect(page.getByRole('button', { name: /^Rename/ })).toHaveCount(1)
+  await expect(button('Rename Morning game')).toBeVisible()
+})
+
+test('storage failures leave the imported game available for this session', async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('Storage full', 'QuotaExceededError')
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Import PGN' }).click()
+  await page.getByLabel('PGN', { exact: true }).fill('1. c4 e5 *')
+  await page.getByRole('button', { name: 'Analyze game' }).click()
+  await expect(page.getByRole('alert')).toContainText('Changes may be lost')
+  await expect(page.getByRole('heading', { name: '1. c4' })).toBeVisible()
+})

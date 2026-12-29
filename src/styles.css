@@ -128,7 +128,8 @@ header > .shell {
 .tools {
   gap: 16px;
 }
-.tools > button:nth-child(2) {
+.tools > button[aria-label='Settings'],
+.gamesButton {
   border: 1px solid var(--line);
   padding: 10px;
 }
@@ -847,4 +848,74 @@ progress::-webkit-progress-value {
 }
 .explain svg {
   width: 16px;
+}
+
+.gamesButton {
+  font-size: 14px;
+}
+.gameName {
+  border: 1px solid #cbd6cf;
+  background: #fafbf9;
+  padding: 11px 12px;
+  border-radius: 9px;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 7px;
+}
+.nameLabel {
+  display: block;
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+.nameLabel small {
+  margin-left: 4px;
+}
+.nameLabel input {
+  font-weight: 400;
+}
+.savedGame {
+  border-top: 1px solid var(--line);
+  padding: 9px 0;
+  gap: 6px;
+}
+.savedGame .gameName {
+  margin: 0;
+}
+.openGame {
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+  flex-direction: column;
+  text-align: left;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  padding: 12px;
+}
+.openGame > * {
+  max-width: 100%;
+}
+footer span {
+  overflow-wrap: anywhere;
+}
+footer a {
+  flex-shrink: 0;
+}
+@media (max-width: 600px) {
+  .gamesButton span {
+    display: none;
+  }
+  .tools {
+    gap: 5px;
+  }
+  .tools > button[aria-label='Settings'],
+  .gamesButton {
+    padding: 8px;
+  }
+}
+@media (max-width: 365px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
 }
