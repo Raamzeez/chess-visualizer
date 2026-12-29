@@ -16,11 +16,11 @@
 - **Play best line** animates the engine’s continuation. Pause and step with the arrow keys or select a move in the line. Press Escape or choose **Back to game** to return to the original position.
 - Flip the board, adjust its tilt in Settings, or switch to 2D. Browsers without WebGL use 2D.
 - Scores are from White’s perspective. A positive score favors White. A negative score favors Black. One point is roughly a pawn. M2 means White can force mate in two moves. −M2 means Black can.
-- **Settings** lets you change search depth or download the full Stockfish 19 engine (about 95 MiB). Changing either restarts the review. The default is Stockfish 19 Lite at depth 14. Higher depths can be slow.
+- **Settings** lets you change search depth or download the full Stockfish 19 engine (about 95 MiB). Saved games reuse results for the selected engine and depth. The default is Stockfish 19 Lite at depth 14. Higher depths can be slow.
 
 ## How it works
 
-Stockfish runs in a single Web Worker on your device. No account, API key, or daily quota is required. The app stores your PGNs, game names and last reviewed moves in local storage in this browser. It never sends them to the host. Refreshing restores the active game and move and starts fresh analysis. Clearing site data removes your games. Other devices and browser profiles have separate libraries.
+Stockfish runs in a single Web Worker on your device. No account, API key, or daily quota is required. The app stores your PGNs, game names, last reviewed moves and active review settings in local storage in this browser. Each finished move’s analysis is cached in IndexedDB. Refreshing a saved game restores the game, move, engine and depth. Stockfish searches only the missing moves and stays off when the review is complete. If the cache is unavailable, analysis runs as usual. Nothing from your games is sent to the host. Clearing site data removes your games and cached analysis. Other devices and browser profiles have separate libraries.
 
 For every position before a move, Knightline requests up to three principal variations from Stockfish. If the played move is missing, a second search considers that move alone. The selected position gets priority after the current search. The graph shows the scores for played moves.
 

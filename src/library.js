@@ -2,6 +2,9 @@ import { parseGame, sample } from './chess'
 
 const prefix = 'knightline.game.'
 const last = 'knightline.last'
+const engine = 'knightline.engine'
+const searchDepth = 'knightline.depth'
+export const depths = [10, 12, 14, 16, 18]
 const cursor = (id) => 'knightline.position.' + id
 
 export function title(entry) {
@@ -47,7 +50,15 @@ export function restore() {
     }
     const active = games.find((g) => g.id === Number(localStorage.getItem(last)))
     const game = parseGame(active?.pgn ?? sample)
-    return { games, active, game, position: positionFor(active, game) }
+    const depth = Number(localStorage.getItem(searchDepth))
+    return {
+      games,
+      active,
+      game,
+      position: positionFor(active, game),
+      depth: depths.includes(depth) ? depth : 14,
+      full: localStorage.getItem(engine) === 'full',
+    }
   } catch {
     return { games, game: parseGame(sample), position: 18, warning: true }
   }
@@ -57,11 +68,15 @@ export function save(entry) {
   localStorage.setItem(prefix + entry.id, JSON.stringify(entry))
 }
 
-export function remember(id, position) {
+export function remember(id, position, depth, full) {
   if (id) {
     localStorage.setItem(cursor(id), String(position))
     localStorage.setItem(last, String(id))
+    localStorage.setItem(searchDepth, String(depth))
+    localStorage.setItem(engine, full ? 'full' : 'lite')
   } else {
     localStorage.removeItem(last)
+    localStorage.removeItem(searchDepth)
+    localStorage.removeItem(engine)
   }
 }

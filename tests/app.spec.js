@@ -55,6 +55,7 @@ test('open a file, use full Stockfish and review a checkmate on mobile', async (
   await page.getByRole('button', { name: 'Go to end' }).click()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByLabel('Search depth').selectOption('10')
+  await expect(page.getByRole('dialog').getByText('Stockfish 19', { exact: true })).toBeVisible()
   const download = page.waitForResponse((r) => r.url().endsWith('/stockfish-19-single.wasm'))
   await page.getByLabel('Stockfish 19').selectOption('1')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
@@ -107,6 +108,7 @@ test('refresh restores the last game, move and edited name across imports', asyn
     .fill('[White "Alice"]\n[Black "Bob"]\n\n1. e4 e5 2. Nf3 *')
   await button('Analyze game').click()
   await button('Go to end').click()
+  await expect(button('Stockfish 19')).toBeVisible()
   await page.reload()
   await expect(page.getByText('Move 2 · White', { exact: true })).toBeVisible()
   await button('My games').click()
@@ -122,10 +124,15 @@ test('refresh restores the last game, move and edited name across imports', asyn
   await button('Analyze game').click()
   await page.reload()
   await expect(page.getByText('Move 1 · White', { exact: true })).toBeVisible()
+  await expect(button('Stockfish 19')).toBeVisible()
   await page.setViewportSize({ width: 375, height: 812 })
   await button('My games').click()
   await expect(dialog.getByRole('button', { name: /^Rematch/ })).toBeVisible()
+  const workers = []
+  page.on('worker', (worker) => workers.push(worker.url()))
   await dialog.getByRole('button', { name: /^Friday blitz/ }).click()
+  await expect(button('Play lesson')).toBeVisible()
+  expect(workers).toEqual([])
   await page.reload()
   await expect(page.getByText('Move 2 · White', { exact: true })).toBeVisible()
   await expect(page.getByText('Friday blitz', { exact: false })).toBeVisible()
@@ -255,4 +262,88 @@ test('a phone can play a captioned lesson, scrub and replay in 2D', async ({ pag
   await button('End lesson').click()
   await expect(button('Play lesson')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+})
+
+test('refresh resumes unfinished analysis and a completed review needs no worker', async ({
+  page,
+}) => {
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await page.goto('/')
+  await button('Import PGN').click()
+  await page.getByLabel('PGN', { exact: true }).fill('1. f3 e5 *')
+  // Interrupt Stockfish when it starts the second position.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (cmd) {
+      if (cmd.startsWith('position fen') && cmd.includes(' moves ')) return this.terminate()
+      send.call(this, cmd)
+    }
+  })
+  await button('Analyze game').click()
+  await expect(page.getByRole('progressbar')).toHaveAttribute('value', '1')
+
+  await page.addInitScript(() => {
+    window.positions = []
+    const send = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (cmd) {
+      if (cmd.startsWith('position fen')) window.positions.push(cmd)
+      send.call(this, cmd)
+    }
+  })
+  await page.reload()
+  await expect(button('Stockfish 19')).toBeVisible()
+  const positions = await page.evaluate(() => window.positions)
+  expect(positions.length).toBeGreaterThan(0)
+  for (const position of positions) expect(position).toMatch(/ moves f2f3$/)
+
+  const workers = []
+  page.on('worker', (worker) => workers.push(worker.url()))
+  await page.reload()
+  await expect(button('Stockfish 19')).toBeVisible()
+  expect(workers).toEqual([])
+  expect(await page.evaluate(() => window.positions)).toEqual([])
+  await button('Analysis').click()
+  await expect(button('Play best line')).toBeVisible()
+})
+
+test('saved analysis matches the search depth across refreshes and settings changes', async ({
+  page,
+}) => {
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await page.goto('/')
+  await button('Import PGN').click()
+  await page.getByLabel('PGN', { exact: true }).fill('1. d4 *')
+  await button('Analyze game').click()
+  await expect(button('Stockfish 19')).toBeVisible()
+  await button('Settings').click()
+  await page.getByLabel('Search depth').selectOption('10')
+  await button('Close').click()
+  await expect(button('Stockfish 19')).toBeVisible()
+  const workers = []
+  page.on('worker', (worker) => workers.push(worker.url()))
+  await page.reload()
+  await expect(button('Stockfish 19')).toBeVisible()
+  await button('Settings').click()
+  await expect(page.getByLabel('Search depth')).toHaveValue('10')
+  await page.getByText('Engine details').click()
+  await expect(page.getByText(/Depth 10 ·/)).toBeVisible()
+  await page.getByLabel('Search depth').selectOption('14')
+  await page.getByText('Engine details').click()
+  await expect(page.getByText(/Depth 14 ·/)).toBeVisible()
+  expect(workers).toEqual([])
+})
+
+test('analysis still works when the browser blocks the cache', async ({ page }) => {
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new DOMException('Storage blocked', 'SecurityError')
+    }
+  })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await page.goto('/')
+  await button('Import PGN').click()
+  await page.getByLabel('PGN', { exact: true }).fill('1. e4 *')
+  await button('Analyze game').click()
+  await expect(button('Stockfish 19')).toBeVisible()
+  await expect(button('Play lesson')).toBeVisible()
 })

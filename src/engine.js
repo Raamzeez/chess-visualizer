@@ -26,7 +26,11 @@ export function parseInfo(text, color) {
   }
 }
 
-export function analyze(moves, depth, full, current, onResult, onReady, onError) {
+export function analyze(moves, depth, full, current, reviews, onResult, onReady, onError) {
+  const pending = new Set(moves.keys())
+  for (const index of Object.keys(reviews)) pending.delete(Number(index))
+  if (!pending.size) return
+
   const worker = new Worker('/engine/stockfish-19-' + (full ? '' : 'lite-') + 'single.js')
   let receive
   worker.onerror = onError
@@ -60,7 +64,6 @@ export function analyze(moves, depth, full, current, onResult, onReady, onError)
   }
   async function run() {
     onReady()
-    const pending = new Set(moves.keys())
     while (pending.size) {
       const index = pending.has(current.current) ? current.current : pending.values().next().value
       pending.delete(index)

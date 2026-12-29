@@ -39,7 +39,8 @@ import {
   outlook,
   outcome,
 } from './chess'
-import { restore, save, remember, title, timestamp, positionFor } from './library'
+import { restore, save, remember, title, timestamp, positionFor, depths } from './library'
+import { analysisCache } from './analysisCache'
 import { analyze } from './engine'
 import Coach from './Coach'
 import { lesson } from './lesson'
@@ -568,8 +569,8 @@ function App() {
     [flipped, flip] = useState(false),
     [tilt, setTilt] = useState(32)
   const [dialog, show] = useState(''),
-    [depth, setDepth] = useState(14),
-    [full, setFull] = useState(false),
+    [depth, setDepth] = useState(initial.depth ?? 14),
+    [full, setFull] = useState(initial.full ?? false),
     [error, fail] = useState(false)
   const [mode, setMode] = useState('coach')
   const analysis = mode === 'analysis'
@@ -646,24 +647,39 @@ function App() {
   }
   useEffect(() => {
     try {
-      remember(activeId, begin ? 0 : index + 1)
+      remember(activeId, begin ? 0 : index + 1, depth, full)
     } catch {
       setWarning(true)
     }
-  }, [activeId, index, begin])
-  useEffect(
-    () =>
-      analyze(
+  }, [activeId, index, begin, depth, full])
+  useEffect(() => {
+    let cancelled = false
+    let stop
+    async function run() {
+      const cache = activeId ? await analysisCache(activeId, depth, full) : null
+      if (cancelled) return
+      const saved = cache?.reviews ?? {}
+      setReviews(saved)
+      stop = analyze(
         moves,
         depth,
         full,
         current,
-        (i, r) => setReviews((prev) => ({ ...prev, [i]: r })),
+        saved,
+        (i, r) => {
+          cache?.save(i, r)
+          setReviews((prev) => ({ ...prev, [i]: r }))
+        },
         () => setReady(true),
         () => fail(true),
-      ),
-    [moves, depth, full],
-  )
+      )
+    }
+    run()
+    return () => {
+      cancelled = true
+      stop?.()
+    }
+  }, [activeId, moves, depth, full])
   function start(line, title, auto = false, initial = 1) {
     setPath({ title, line, moves: variation(move.before, line.pv) })
     setStep(auto ? 0 : initial)
@@ -1037,7 +1053,7 @@ function App() {
                 setDepth(+e.target.value)
               }}
             >
-              {[10, 12, 14, 16, 18].map((d) => (
+              {depths.map((d) => (
                 <option key={d}>{d}</option>
               ))}
             </select>
@@ -1057,8 +1073,8 @@ function App() {
           </label>
           <p>{status}</p>
           <p>
-            Changing the engine or depth restarts the review. Higher depths can take several minutes
-            per move. Select a move to analyze it next.
+            Saved games reuse analysis for the selected engine and depth. Higher depths can take
+            several minutes per move. Select a move to analyze it next.
           </p>
           {review && <Details line={review.best} color={move.color} />}
           <div className="row links">
