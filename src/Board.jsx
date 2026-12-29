@@ -85,7 +85,20 @@ function Tag({ move, center, tone, label, above }) {
     </g>
   )
 }
-function Board({ fen, flipped, three, tilt, arrow, tone, recommended, disable3d }) {
+function Board({
+  fen,
+  flipped,
+  three,
+  tilt,
+  arrow,
+  tone,
+  recommended,
+  disable3d,
+  yaw,
+  rotate,
+  cue,
+}) {
+  const drag = useRef()
   const canvas = useRef(),
     scene = useRef()
   const [projection, setProjection] = useState(null)
@@ -115,8 +128,8 @@ function Board({ fen, flipped, three, tilt, arrow, tone, recommended, disable3d 
     }
   }, [three])
   useLayoutEffect(() => {
-    if (scene.current) setProjection({ project: scene.current.update(cells, tilt) })
-  }, [cells, tilt, three])
+    scene.current?.update(cells, tilt, yaw, cue, !!drag.current, setProjection)
+  }, [cells, tilt, yaw, three, cue])
   const xy = three && projection ? projection.project : flat
   function center(square, dx = 0, dy = 0) {
     const i = cells.findIndex((c) => c.square === square)
@@ -130,7 +143,23 @@ function Board({ fen, flipped, three, tilt, arrow, tone, recommended, disable3d 
   }
   const offset = shared && direction(arrow) === direction(recommended) ? 21 : 0
   return (
-    <div className={'board ' + (three ? 'solid' : 'flat')}>
+    <div
+      className={'board ' + (three ? 'solid' : 'flat')}
+      onPointerDown={(e) => {
+        if (!three || e.button !== 0 || !e.isPrimary) return
+        drag.current = { x: e.clientX, yaw }
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        if (!drag.current || !e.isPrimary) return
+        rotate(
+          drag.current.yaw - ((e.clientX - drag.current.x) * 300) / e.currentTarget.clientWidth,
+        )
+      }}
+      onLostPointerCapture={() => {
+        drag.current = null
+      }}
+    >
       {three && <canvas ref={canvas} />}
       <svg
         viewBox={three ? '0 0 1000 850' : '0 0 1000 1000'}
@@ -156,16 +185,34 @@ function Board({ fen, flipped, three, tilt, arrow, tone, recommended, disable3d 
         }
       >
         {!three &&
-          cells.map(({ piece, paint, square }, i) => (
-            <g key={square} transform={`translate(${(i % 8) * 125} ${Math.floor(i / 8) * 125})`}>
-              <rect width="125" height="125" fill={paint} />
-              {piece && (
-                <text className={'symbol ' + piece.color} x="62.5" y="96">
-                  {glyph(piece)}
-                </text>
-              )}
-            </g>
+          cells.map(({ paint, square }, i) => (
+            <rect
+              key={square}
+              x={(i % 8) * 125}
+              y={Math.floor(i / 8) * 125}
+              width="125"
+              height="125"
+              fill={paint}
+            />
           ))}
+        {!three &&
+          cells.map(({ piece, square }) => {
+            if (!piece) return null
+            const [x, y] = center(square)
+            const moving = cue?.moveShown?.to === square
+            const [fromX, fromY] = moving ? center(arrow.from) : [x, y]
+            return (
+              <text
+                key={square + (moving ? arrow.lan : '')}
+                className={'symbol ' + piece.color + (moving ? ' moving' : '')}
+                x={x}
+                y={y + 33.5}
+                style={{ '--dx': fromX - x + 'px', '--dy': fromY - y + 'px' }}
+              >
+                {glyph(piece)}
+              </text>
+            )
+          })}
         {Array.from({ length: 8 }, (_, i) => {
           const [x, y] = xy(i - 3.5, three ? 4.108 : 3.87)
           const [a, b] = xy(three ? -4.106 : -3.88, i - 3.5)

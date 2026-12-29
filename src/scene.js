@@ -203,22 +203,43 @@ export function createScene(canvas) {
     plane = new T.PlaneGeometry(1.13, 1.13)
   const contact = new T.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false })
   scene.add(men)
-  let frame, previous, angle
+  let frame,
+    previous,
+    view,
+    target,
+    moving = [],
+    start
   function project(x, z) {
     const p = new T.Vector3(x, 0, z).project(camera)
     return [(p.x + 1) * 500, (1 - p.y) * 425]
   }
-  function update(cells, tilt) {
-    cancelAnimationFrame(frame)
+  function placeCamera({ tilt, yaw }) {
     const a = (tilt * Math.PI) / 180
-    camera.position.set(0, 26 * Math.cos(a), 26 * Math.sin(a))
+    const b = (yaw * Math.PI) / 180
+    camera.position.set(
+      26 * Math.sin(a) * Math.sin(b),
+      26 * Math.cos(a),
+      26 * Math.sin(a) * Math.cos(b),
+    )
     camera.lookAt(0, 0, 0)
     camera.updateMatrixWorld()
     camera.clearViewOffset()
-    const offset = (project(0, -4.2)[1] + project(0, 4.2)[1]) / 2 - 425
-    camera.setViewOffset(1000, 850, 0, offset - 10, 1000, 850)
+    camera.zoom = 1
+    camera.updateProjectionMatrix()
+    // Fit all four corners even when a diagonal faces the viewer.
+    const corners = [-4.25, 4.25].flatMap((x) => [-4.25, 4.25].map((z) => project(x, z)))
+    const xs = corners.map(([x]) => x),
+      ys = corners.map(([, y]) => y)
+    const width = Math.max(...xs) - Math.min(...xs)
+    const height = Math.max(...ys) - Math.min(...ys)
+    camera.zoom = Math.min(957 / width, 766 / height)
+    const dx = (Math.max(...xs) + Math.min(...xs)) / 2 - 500
+    const dy = (Math.max(...ys) + Math.min(...ys)) / 2 - 425
+    camera.setViewOffset(1000, 850, dx * camera.zoom, dy * camera.zoom - 14, 1000, 850)
+  }
+  function populate(cells, animate, move) {
     men.clear()
-    const moving = []
+    moving = []
     for (const [i, { piece, paint }] of cells.entries()) {
       tiles[i].material.color.set(paint)
       if (!piece) continue
@@ -231,7 +252,15 @@ export function createScene(canvas) {
       shade.castShadow = shade.receiveShadow = false
       group.position.set(tiles[i].position.x, 0, tiles[i].position.z)
       men.add(group)
-      if (previous && angle === tilt && previous[i].piece?.color !== piece.color) {
+      if (animate && move && cells[i].square === move.to) {
+        const from = cells.findIndex((cell) => cell.square === move.from)
+        moving.push({ group, from: tiles[from].position, to: tiles[i].position })
+      } else if (
+        animate &&
+        previous &&
+        previous[i].piece?.color !== piece.color &&
+        (!move || move.isKingsideCastle() || move.isQueensideCastle())
+      ) {
         const from = previous.findIndex(
           ({ piece: p }, j) =>
             p?.color === piece.color &&
@@ -242,21 +271,43 @@ export function createScene(canvas) {
       }
     }
     previous = cells
-    angle = tilt
-    const start = performance.now()
+    start = performance.now()
+    if (moving.length > 2) moving.length = 0
+  }
+  function update(cells, tilt, yaw, cue, dragging, onProject) {
+    cancelAnimationFrame(frame)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (cells !== previous) populate(cells, !reduced && (!cue || cue.moveShown), cue?.moveShown)
+    const now = performance.now()
+    const angle = cue && !reduced ? (cue.tone === 'danger' ? -8 : cue.tone === 'good' ? 7 : 0) : 0
+    const next = { tilt: Math.min(46, tilt + Math.abs(angle)), yaw: yaw + angle }
+    if (!target || next.tilt !== target.tilt || next.yaw !== target.yaw) {
+      target = {
+        ...next,
+        from: view ?? next,
+        time: now,
+        duration: reduced || dragging || !view ? 0 : 750,
+      }
+    }
     function draw() {
-      const t = Math.min(1, (performance.now() - start) / 265)
+      const time = performance.now()
+      const t = Math.min(1, (time - start) / (cue ? 600 : 300))
       for (const { group, from, to } of moving) {
         group.position.lerpVectors(from, to, t * t * (3 - 2 * t))
-        group.position.y = Math.sin(t * Math.PI) * 0.22
+        group.position.y = Math.sin(t * Math.PI) * 0.32
       }
+      const u = target.duration ? Math.min(1, (time - target.time) / target.duration) : 1
+      const ease = u * u * (3 - 2 * u)
+      view = {
+        tilt: T.MathUtils.lerp(target.from.tilt, target.tilt, ease),
+        yaw: T.MathUtils.lerp(target.from.yaw, target.yaw, ease),
+      }
+      placeCamera(view)
       renderer.render(scene, camera)
-      if (t < 1 && moving.length) frame = requestAnimationFrame(draw)
+      onProject({ project })
+      if (u < 1 || (t < 1 && moving.length)) frame = requestAnimationFrame(draw)
     }
-    if (moving.length > 2 || matchMedia('(prefers-reduced-motion: reduce)').matches)
-      moving.length = 0
     draw()
-    return project
   }
   const resize = new ResizeObserver(() => {
     const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio * 1.3))

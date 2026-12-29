@@ -13,7 +13,9 @@ import {
   X,
   RotateCcw,
   ChevronDown,
-  BookOpen,
+  ChartNoAxesCombined,
+  GraduationCap,
+  Orbit,
   Flag,
   FlipVertical2,
   Box,
@@ -39,6 +41,9 @@ import {
 } from './chess'
 import { restore, save, remember, title, timestamp, positionFor } from './library'
 import { analyze } from './engine'
+import Coach from './Coach'
+import { lesson } from './lesson'
+import { useVoices, useNarration } from './narration'
 import Board, { glyph } from './Board'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/manrope'
@@ -218,7 +223,7 @@ function Import({ close, load }) {
   )
 }
 
-function Player({ game, color, history, children }) {
+function Player({ game, color, history, children, simple }) {
   const taken = history
     .filter((m) => m.color === color && m.captured)
     .map((m) => m.captured)
@@ -236,7 +241,7 @@ function Player({ game, color, history, children }) {
         <span className={'king ' + color}>♚</span>
         <strong>{game[color]}</strong>
         <span className="captured">{taken.map((type) => glyph({ type })).join('')}</span>
-        {lead > 0 && <small>+{lead}</small>}
+        {!simple && lead > 0 && <small>+{lead}</small>}
       </div>
       {children}
     </div>
@@ -527,7 +532,7 @@ function Moments({ moves, reviews, go }) {
   return (
     <div className="moments">
       <div className="row">
-        <h3>Biggest swings</h3>
+        <h3>Turning points</h3>
         <select aria-label="Filter side" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="both">Both sides</option>
           <option value="w">White</option>
@@ -538,11 +543,11 @@ function Moments({ moves, reviews, go }) {
       {items.map(({ i, m, r }) => (
         <button className="moment" key={i} onClick={() => go(i)}>
           <div className="row">
-            <strong>{notation(m)}</strong>
+            <strong>{moveName(m)}</strong>
             <Badge grade={r.grade} />
           </div>
           <small>
-            {side(m.color)} · {score(r.best)} best → {score(r.played)} played
+            Move {number(m)} · {side(m.color)}
           </small>
         </button>
       ))}
@@ -566,13 +571,22 @@ function App() {
     [depth, setDepth] = useState(14),
     [full, setFull] = useState(false),
     [error, fail] = useState(false)
-  const [moments, setMoments] = useState(false),
-    [path, setPath] = useState(null),
+  const [mode, setMode] = useState('coach')
+  const analysis = mode === 'analysis'
+  const moments = mode === 'moments'
+  const [chapter, setChapter] = useState(null)
+  const [yaw, rotate] = useState(0)
+  const [sound, setSound] = useState(true)
+  const [voiceName, setVoiceName] = useState('')
+  const voices = useVoices()
+  const voice = voices.find((v) => v.name === voiceName) ?? voices[0]
+  const [path, setPath] = useState(null),
     [step, setStep] = useState(0),
     [playing, play] = useState(false),
     [begin, setBegin] = useState(initial.position === 0)
   const [ready, setReady] = useState(false)
   const [selection, setSelection] = useState(null)
+  const stage = useRef()
   const current = useRef(index)
   current.current = index
   const { moves } = game,
@@ -581,6 +595,7 @@ function App() {
   const count = Object.keys(reviews).length,
     complete = count === moves.length
   function reset() {
+    setChapter(null)
     setSelection(null)
     setReady(false)
     setReviews({})
@@ -589,12 +604,13 @@ function App() {
     play(false)
   }
   function go(i) {
+    setChapter(null)
     setSelection(null)
     setIndex(i)
     setPath(null)
     setBegin(false)
     play(false)
-    setMoments(false)
+    if (moments) setMode('coach')
   }
   function openGame(g, entry) {
     const position = positionFor(entry, g)
@@ -604,6 +620,7 @@ function App() {
     go(Math.max(0, position - 1))
     setBegin(position === 0)
     flip(false)
+    rotate(0)
     show('')
   }
   function storeEntry(entry) {
@@ -652,54 +669,104 @@ function App() {
     setStep(auto ? 0 : initial)
     play(auto)
   }
-  const pos = path ? step : begin ? 0 : index + 1,
-    max = path ? path.moves.length : moves.length
+  const simple = mode === 'coach'
+  const guide = useMemo(
+    () => (simple && review ? lesson(move, review, moves.slice(index + 1, index + 4)) : null),
+    [simple, review, move, moves, index],
+  )
+  const cue = guide?.steps[chapter]
+  useEffect(() => {
+    if (cue && matchMedia('(max-width:900px)').matches) stage.current.scrollIntoView()
+  }, [!!cue])
+  const pos = cue ? chapter : path ? step : begin ? 0 : index + 1,
+    max = cue ? guide.steps.length - 1 : path ? path.moves.length : moves.length
+  const failed = useNarration(playing && cue, sound ? voice : null, () => {
+    if (pos === max) play(false)
+    else setChapter(pos + 1)
+  })
+  function watch() {
+    if (!cue || (!playing && pos === max)) {
+      setSelection(null)
+      setChapter(0)
+      play(true)
+    } else play(!playing)
+  }
+  function tab(mode) {
+    setSelection(null)
+    setPath(null)
+    setChapter(null)
+    play(false)
+    setMode(mode)
+  }
+  function choose(option, why = false) {
+    play(false)
+    setSelection(option ? { option, why } : null)
+  }
   function seek(n, auto = false) {
     if (n < 0 || n > max) return
-    if (path) setStep(n)
+    if (cue) setChapter(n)
+    else if (path) setStep(n)
     else {
       setSelection(null)
       setIndex(Math.max(0, n - 1))
       setBegin(!n)
-      setMoments(false)
+      if (moments) setMode('coach')
     }
     play(auto && n < max)
   }
   useEffect(() => {
-    if (playing) {
+    if (playing && !cue) {
       const timer = setTimeout(() => seek(pos + 1, true), pos === 0 ? 650 : 1550)
       return () => clearTimeout(timer)
     }
-  }, [playing, pos])
+  }, [playing, pos, !!cue])
   useEffect(() => {
     function onKey(e) {
       if (dialog || e.target.matches('input,select,textarea')) return
       if (e.key === 'ArrowLeft') seek(pos - 1)
       if (e.key === 'ArrowRight') seek(pos + 1)
-      if (e.key === 'Escape' && path) go(index)
+      if (e.key === 'Escape' && (path || cue)) go(index)
+      if (e.code === 'Space' && cue && !e.target.closest('button')) {
+        e.preventDefault()
+        watch()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
   const played = path ? path.moves[step - 1] : begin ? null : move
-  const options = useMemo(() => (review ? coach(move, review) : []), [move, review])
+  const options = useMemo(
+    () => (analysis && review ? coach(move, review) : []),
+    [analysis, move, review],
+  )
   const selected = selection?.option
   const why = selection?.why
-  const preview = !path && !begin && !moments && !playing && review
+  const preview = !cue && !path && !begin && !moments && !playing && review
   const compare = preview && !selected && review.best.pv[0] !== move.lan
   const displayed = compare ? null : preview && selected ? selected.move : played
-  const fen = displayed?.after ?? move.before
-  const arrow = compare ? move : preview && why ? selected.effect.arrow : displayed
-  const recommended = compare ? options.find((o) => o.line === review.best).move : null
-  const tone =
-    preview && !compare
+  const fen = cue?.fen ?? displayed?.after ?? move.before
+  const arrow = cue
+    ? cue.arrow
+    : compare
+      ? move
+      : preview && why
+        ? selected.effect.arrow
+        : displayed
+  const recommended = compare
+    ? (guide?.first ?? options.find((o) => o.line === review.best).move)
+    : null
+  const tone = cue
+    ? cue.tone
+    : preview && !compare
       ? why && selected?.effect.reply
         ? 'danger'
         : (selected?.tone ?? 'good')
       : 'move'
-  const history = path
-    ? moves.slice(0, index).concat(path.moves.slice(0, step))
-    : moves.slice(0, index).concat(displayed ?? [])
+  const history = cue
+    ? moves.slice(0, index).concat(cue.moves)
+    : path
+      ? moves.slice(0, index).concat(path.moves.slice(0, step))
+      : moves.slice(0, index).concat(displayed ?? [])
   const status = error
     ? 'Engine unavailable'
     : complete
@@ -710,6 +777,7 @@ function App() {
           ? 'Loading 95 MB engine…'
           : 'Loading Stockfish…'
   const toggle = () => {
+    if (cue) return watch()
     if (pos === max) seek(0, true)
     else {
       setSelection(null)
@@ -778,9 +846,9 @@ function App() {
           Browser storage is unavailable or full. Changes may be lost on refresh.
         </div>
       )}
-      <main className="shell">
-        <div className="stage">
-          <Player {...{ game, history }} color={flipped ? 'w' : 'b'}>
+      <main className={cue ? 'shell lesson' : 'shell'}>
+        <div className="stage" ref={stage}>
+          <Player {...{ game, history, simple }} color={flipped ? 'w' : 'b'}>
             <div className="segmented">
               <button aria-pressed={!three} onClick={() => setThree(false)}>
                 <Grid2X2 />
@@ -798,52 +866,70 @@ function App() {
             </div>
           </Player>
           <Board
-            {...{ fen, flipped, three, tilt, arrow, tone, recommended }}
+            {...{ fen, flipped, three, tilt, arrow, tone, recommended, yaw, rotate, cue }}
             disable3d={() => {
               setThree(false)
               setAvailable(false)
             }}
           />
-          <Player {...{ game, history }} color={flipped ? 'b' : 'w'}>
-            <IconButton name="Flip board" onClick={() => flip(!flipped)}>
-              <FlipVertical2 />
-            </IconButton>
+          <Player {...{ game, history, simple }} color={flipped ? 'b' : 'w'}>
+            <div className="row boardTools">
+              {three && (
+                <button onClick={() => rotate(yaw ? 0 : 45)} title="Drag the board to rotate">
+                  <Orbit />
+                  {yaw ? 'Reset view' : 'Rotate'}
+                </button>
+              )}
+              <IconButton
+                name="Flip board"
+                onClick={() => {
+                  rotate(0)
+                  flip(!flipped)
+                }}
+              >
+                <FlipVertical2 />
+              </IconButton>
+            </div>
           </Player>
-          <div className="transport">
-            <IconButton name="Go to start" disabled={!pos} onClick={() => seek(0)}>
-              <ChevronsLeft />
-            </IconButton>
-            <IconButton name="Previous move" disabled={!pos} onClick={() => seek(pos - 1)}>
-              <ChevronLeft />
-            </IconButton>
-            <IconButton name={playing ? 'Pause' : 'Play'} className="play" onClick={toggle}>
-              {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
-            </IconButton>
-            <IconButton name="Next move" disabled={pos === max} onClick={() => seek(pos + 1)}>
-              <ChevronRight />
-            </IconButton>
-            <IconButton name="Go to end" disabled={pos === max} onClick={() => seek(max)}>
-              <ChevronsRight />
-            </IconButton>
+          <div className="media">
+            <input
+              type="range"
+              aria-label={cue ? 'Lesson progress' : path ? 'Line progress' : 'Game progress'}
+              min="0"
+              max={max}
+              value={pos}
+              onChange={(e) => seek(+e.target.value)}
+              style={{ '--percent': (pos / max) * 100 + '%' }}
+            />
+            <div className="transport">
+              <IconButton name="Go to start" disabled={!pos} onClick={() => seek(0)}>
+                <ChevronsLeft />
+              </IconButton>
+              <IconButton name="Previous move" disabled={!pos} onClick={() => seek(pos - 1)}>
+                <ChevronLeft />
+              </IconButton>
+              <IconButton name={playing ? 'Pause' : 'Play'} className="play" onClick={toggle}>
+                {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+              </IconButton>
+              <IconButton name="Next move" disabled={pos === max} onClick={() => seek(pos + 1)}>
+                <ChevronRight />
+              </IconButton>
+              <IconButton name="Go to end" disabled={pos === max} onClick={() => seek(max)}>
+                <ChevronsRight />
+              </IconButton>
+            </div>
           </div>
         </div>
         <aside>
           <div className="tabs">
-            <button aria-pressed={!moments} onClick={() => setMoments(false)}>
-              <BookOpen />
-              Move review
+            <button aria-pressed={simple} onClick={() => tab('coach')}>
+              <GraduationCap /> Coach
             </button>
-            <button
-              aria-pressed={moments}
-              onClick={() => {
-                play(false)
-                setPath(null)
-                setSelection(null)
-                setMoments(true)
-              }}
-            >
-              <Flag />
-              Key moments
+            <button aria-pressed={moments} onClick={() => tab('moments')}>
+              <Flag /> Key moments
+            </button>
+            <button aria-pressed={analysis} onClick={() => tab('analysis')}>
+              <ChartNoAxesCombined /> Analysis
             </button>
           </div>
           {error && (
@@ -863,16 +949,35 @@ function App() {
                 Review first move <ArrowRight />
               </button>
             </div>
-          ) : (
-            <Review
-              {...{ move, review, start, status, ready, options, selected, why }}
-              choose={(option, why = false) => {
-                play(false)
-                setSelection(option ? { option, why } : null)
+          ) : simple && guide ? (
+            <Coach
+              lesson={guide}
+              {...{
+                move,
+                selected,
+                choose,
+                cue,
+                playing,
+                watch,
+                seek,
+                sound,
+                setSound,
+                voice,
+                failed,
               }}
+              close={() => go(index)}
             />
+          ) : simple ? (
+            <div className="review">
+              <h2>
+                Move {number(move)} · {side(move.color)}
+              </h2>
+              <p>{ready && !error ? 'Finding the idea behind this move…' : status}</p>
+            </div>
+          ) : (
+            <Review {...{ move, review, start, status, ready, options, selected, why, choose }} />
           )}
-          {!moments && <Moves {...{ moves, reviews, index, go }} />}
+          {analysis && <Moves {...{ moves, reviews, index, go }} />}
         </aside>
       </main>
       <footer className="shell row">
@@ -898,6 +1003,21 @@ function App() {
       {dialog === 'import' && <Import close={() => show('')} load={load} />}
       {dialog === 'settings' && (
         <Modal title="Settings" close={() => show('')}>
+          <label className="row">
+            Lesson voice
+            <select
+              disabled={!voices.length}
+              value={voice?.name ?? ''}
+              onChange={(e) => setVoiceName(e.target.value)}
+            >
+              {!voices.length && <option>Captions only</option>}
+              {voices.map((v) => (
+                <option key={v.voiceURI} value={v.name}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="row">
             3D board tilt{' '}
             <input

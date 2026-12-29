@@ -1,3 +1,4 @@
+import { lesson } from '../src/lesson.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseGame, variation, coach, compare, score, notation, sample } from '../src/chess.js'
@@ -96,4 +97,52 @@ test('a top choice played in the game appears once and other moves retain their 
   assert.equal(choices[1].move.to, 'f3')
   assert.equal(choices[1].effect.arrow.from, 'f3')
   assert.notEqual(choices[0].effect.text, choices[1].effect.text)
+})
+
+test('the lesson shows the played exchange, rewinds and opens the bishop’s path', () => {
+  const moves = parseGame(sample).moves
+  const move = moves[17]
+  const guide = lesson(
+    move,
+    {
+      played: { pv: ['b7b5', 'c3b5'] },
+      best: { pv: ['e7c7', 'a2a4', 'f8c5'] },
+    },
+    moves.slice(18),
+  )
+  const step = (label) => guide.steps.find((s) => s.label === label)
+  assert.equal(step('Rewind').fen, move.before)
+  assert.deepEqual(step('Check').arrow, { from: 'b5', to: 'e8' })
+  assert.equal(step('Why it works').arrow.lan, 'f8c5')
+  assert.equal(step('Why it works').fen, step('Best move').fen)
+  assert.match(guide.why, /clear path to c5/)
+  for (const s of guide.steps) {
+    assert.equal(
+      variation(
+        move.before,
+        s.moves.map((m) => m.lan),
+      ).at(-1)?.after ?? move.before,
+      s.fen,
+    )
+  }
+})
+
+test('the same check can be blocked after a better move', () => {
+  const move = parseGame('1. f3 e5 2. g4').moves[2]
+  const guide = lesson(move, { played: { pv: ['g2g4', 'd8h4'] }, best: { pv: ['e2e4'] } })
+  assert.equal(guide.steps.find((s) => s.label === 'Possible reply').arrow.san, 'Qh4#')
+  assert.equal(guide.steps.find((s) => s.label === 'Same check').arrow.san, 'Qh4+')
+  assert.match(guide.why, /block the check.*g3/)
+  assert.equal(guide.steps.find((s) => s.label === 'The defense').arrow.lan, 'g2g3')
+})
+
+test('a top choice teaches the idea without inventing a mistake', () => {
+  const move = parseGame('1. e4').moves[0]
+  const best = { pv: ['e2e4', 'c7c6'] }
+  const guide = lesson(move, { best, played: best })
+  assert.equal(guide.same, true)
+  assert.equal(guide.steps[0].fen, move.before)
+  assert.ok(!guide.steps.some((s) => s.label === 'Rewind'))
+  assert.match(guide.title, /center/)
+  assert.equal(guide.steps.at(-1).fen, move.after)
 })

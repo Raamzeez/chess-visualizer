@@ -5,7 +5,11 @@
 ## Review a game
 
 - **My games** lists imports by date, newest first. Enter a name when importing or use the pencil to rename a saved game. Leave it blank for a local timestamp. Reimporting identical PGN text reopens the same entry.
-- Choose **Key moments** and filter to your color. The biggest evaluation swings appear first. Select any move on the graph or in the move list to review it.
+- **Coach** opens by default. Pick a move with the slider or arrows under the board, or choose **Key moments** and filter to your color. Select the orange or green card to see a move on its own.
+- **Play lesson** shows the move, a reply, and a different idea from the same position. If the move was already the top choice, the lesson focuses on why it works. Each lesson ends with a tip to try in your next game.
+- Pause, jump to a step or use the arrow keys. Resume repeats the current sentence. **End lesson** or Escape restores the game. Drag across the 3D board to rotate it. **Reset view** restores the angle.
+- Narration uses local English voices provided by the browser. Pick one in **Settings** or use the speaker button to mute. Captions keep playing when speech is unavailable.
+- **Analysis** has the evaluation graph, full move list, scores and engine variations. Select any move on the graph or in the list to review it.
 - When your move differs from the engine’s first choice, the board shows the position **before** the move. Orange marks **Played** and green marks **Best**. If the moves match, they share one card.
 - Select a move to see where the piece lands. **Show why** highlights a consequence such as an attack or an open path. **See reply** previews the opponent’s answer, with a further step for the actual move. **Compare** returns to the original position.
 - Select any additional Stockfish option to see its explanation, compare its score to the played move and play through its continuation. Blue marks an alternative, and red marks a possible reply.
@@ -22,7 +26,7 @@ For every position before a move, Knightline requests up to three principal vari
 
 Move labels are Knightline heuristics. For a score in centipawns, the comparison uses `1 / (1 + exp(-score / 350))` to give closer games more weight. Drops of 0.045, 0.11 and 0.22 correspond to inaccuracy, mistake and blunder. The engine’s top move gets Best. Forced mates have separate rules. The win/draw/loss figures in engine details come from Stockfish and assume engine play.
 
-Explanations use legal moves, attacked squares, captures and the engine's projected line. An opponent can deviate from a projected line. A material count at the end of a line can include an unfinished exchange. Deeper searches may change scores, choices and labels. PGN annotations and side variations are skipped in favor of the main game.
+Explanations use legal moves, attacked squares, captures and the engine's projected line. **Game reply** marks the reply played in the PGN. **Possible reply** shows a continuation that could be played. A lesson can also replay a threat against the suggested move to demonstrate a legal defense. An opponent can deviate from a projected line. A material count at the end of a line can include an unfinished exchange. Deeper searches may change scores, choices and labels. PGN annotations and side variations are skipped in favor of the main game.
 
 ## Development
 

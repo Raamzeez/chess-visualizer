@@ -921,3 +921,283 @@ footer a {
     gap: 0;
   }
 }
+
+body {
+  margin: 0;
+}
+.solid {
+  cursor: grab;
+  touch-action: pan-y;
+}
+.solid:active {
+  cursor: grabbing;
+}
+.boardTools {
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--green);
+}
+.boardTools button {
+  font-size: 13px;
+}
+.media {
+  margin: 16px 2% 0;
+}
+.media input {
+  width: 100%;
+  margin: 0;
+  height: 18px;
+  appearance: none;
+  background: linear-gradient(to right, var(--green) var(--percent), #d7ddd6 var(--percent))
+    center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+.media input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 1px 4px #164e3933;
+}
+.media .transport {
+  margin: 6px auto 0;
+}
+.tabs button {
+  width: auto;
+  flex: 1 0 auto;
+}
+.coach {
+  padding: 24px;
+}
+.eyebrow {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  height: 24px;
+  margin-bottom: 6px;
+}
+.eyebrow button {
+  color: var(--green);
+  padding: 4px;
+}
+.eyebrow svg {
+  width: 16px;
+}
+.coach h2 {
+  line-height: 1.22;
+  letter-spacing: -1px;
+  text-wrap: balance;
+}
+.coach .choices {
+  margin-top: 22px;
+  gap: 12px;
+}
+.teaching {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  align-items: start;
+  padding: 18px 16px;
+  border-radius: 14px;
+}
+.figurine {
+  display: grid;
+  place-items: center;
+  font: 30px/1 'Noto Sans Symbols 2';
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  color: var(--ink);
+}
+.teaching .key {
+  display: block;
+  font-weight: 750;
+  letter-spacing: 0.1px;
+  margin-bottom: 4px;
+}
+.teaching .key:before {
+  display: none;
+}
+.teaching strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.25;
+}
+.teaching svg {
+  align-self: center;
+  color: var(--ink);
+}
+.teaching .reason {
+  line-height: 1.5;
+  margin-top: 7px;
+  font-weight: 430;
+}
+.watch {
+  margin: 20px 0 0;
+}
+.watch button {
+  height: 50px;
+  border-radius: 12px;
+}
+.watch .primary {
+  flex: 1;
+  font-size: 15px;
+}
+.watch button:last-child {
+  width: 50px;
+  color: var(--green);
+  border: 1px solid #cfdbd4;
+}
+.watch + small {
+  display: block;
+  margin-top: 8px;
+}
+.takeaway {
+  margin-top: 24px;
+  display: flex;
+  gap: 12px;
+  padding: 20px 2px 0;
+  border-top: 1px solid var(--line);
+}
+.takeaway svg {
+  color: #956316;
+  fill: #ffe298;
+  flex-shrink: 0;
+}
+.takeaway h3 {
+  font-size: 16px;
+}
+.takeaway p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.caption {
+  border-radius: 14px;
+  padding: 20px;
+  min-height: 160px;
+  margin: 20px 0 12px;
+  background: color-mix(in srgb, var(--tone) 8%, white);
+}
+.caption.good {
+  --tone: var(--green);
+}
+.caption.move {
+  --tone: #ae4819;
+}
+.caption.danger {
+  --tone: #b13532;
+}
+.caption .row {
+  color: var(--tone);
+  font-size: 14px;
+  font-weight: 700;
+  justify-content: start;
+}
+.caption p {
+  margin: 12px 0 0;
+  font-size: 17px;
+  line-height: 1.5;
+  color: inherit;
+}
+.stepList {
+  margin-top: 18px;
+}
+.stepList summary {
+  padding-bottom: 10px;
+}
+.stepList button {
+  display: flex;
+  width: 100%;
+  justify-content: start;
+  font-size: 13px;
+  text-align: left;
+  padding: 8px;
+}
+.stepList span {
+  color: var(--muted);
+  width: 20px;
+  text-align: center;
+}
+.stepList small {
+  margin-left: auto;
+  text-align: right;
+}
+.modal select {
+  max-width: 56%;
+}
+@media (max-width: 900px) {
+  .media {
+    margin-top: 4px;
+  }
+  .coach {
+    padding: 18px;
+  }
+  .coach h2 {
+    font-size: 23px;
+  }
+  .tabs {
+    padding: 0 8px;
+  }
+  .tabs button {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .tabs svg {
+    width: 16px;
+  }
+  .teaching {
+    gap: 10px;
+  }
+  .teaching strong {
+    font-size: 16px;
+  }
+  .figurine {
+    width: 36px;
+    height: 36px;
+    font-size: 24px;
+  }
+  .coach {
+    display: flex;
+    flex-direction: column;
+  }
+  .coach .choices {
+    order: 1;
+    margin-top: 14px;
+  }
+  .takeaway {
+    order: 2;
+  }
+  .lesson .tabs,
+  .lesson .coach h2 {
+    display: none;
+  }
+  .lesson .board {
+    max-width: max(280px, 100dvh - 375px);
+    margin-inline: auto;
+  }
+  .watch {
+    margin-top: 12px;
+  }
+  .caption {
+    padding: 14px;
+    margin: 12px 0 0;
+    min-height: 118px;
+  }
+  .caption p {
+    font-size: 15px;
+    margin-top: 6px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .symbol.moving {
+    animation: slide 0.5s ease-in-out;
+  }
+  @keyframes slide {
+    from {
+      transform: translate(var(--dx), var(--dy));
+    }
+  }
+}

@@ -87,7 +87,7 @@ function kingAttack(board, color) {
   return { from: board.attackers(to, color)[0], to }
 }
 
-function reason(first, reply, next, danger) {
+export function reason(first, reply, next, danger) {
   const board = new Chess(first.after)
   const actor = name(first.color, first.promotion || first.piece)
   if (board.inCheck()) {
@@ -98,16 +98,19 @@ function reason(first, reply, next, danger) {
       name(other(first.color), 'k') +
       '.'
     return {
+      idea: 'check',
       arrow,
       text:
         text + (board.isCheckmate() ? ' The king has no escape.' : ' The king must be protected.'),
     }
   }
-  if (board.isStalemate()) return { text: 'The other side has no legal moves. The game is a draw.' }
+  if (board.isStalemate())
+    return { idea: 'draw', text: 'The other side has no legal moves. The game is a draw.' }
   const responses = board.moves({ verbose: true })
   if (danger?.san.endsWith('#') && !responses.some((m) => m.san.endsWith('#'))) {
     const king = board.findPiece({ type: 'k', color: first.color })[0]
     return {
+      idea: 'preventMate',
       arrow: { from: king, to: king },
       text: 'This stops ' + side(danger.color) + ' from winning on the next move.',
     }
@@ -130,7 +133,7 @@ function reason(first, reply, next, danger) {
       text += ' The ' + pieces[danger.captured] + ' is still at risk.'
     else if (responses.some((m) => m.from === attack.to && m.to === first.to))
       text += ' Each can take the other.'
-    return { arrow: attack, text }
+    return { idea: 'attack', arrow: attack, text }
   }
   if (
     danger?.captured &&
@@ -140,12 +143,17 @@ function reason(first, reply, next, danger) {
     board.get(danger.to)?.color === first.color
   ) {
     return {
+      idea: 'protect',
       arrow: { from: danger.to, to: danger.to },
       text: name(first.color, danger.captured) + ' can no longer be taken right away.',
     }
   }
   if (first.isKingsideCastle() || first.isQueensideCastle())
-    return { arrow: first, text: 'The king moves away from the center and the rook comes out.' }
+    return {
+      idea: 'castle',
+      arrow: first,
+      text: 'The king moves away from the center and the rook comes out.',
+    }
   if (
     next &&
     ['b', 'r', 'q'].includes(next.piece) &&
@@ -153,24 +161,29 @@ function reason(first, reply, next, danger) {
     !new Chess(first.before).attackers(next.to, first.color).includes(next.from) &&
     turn.moves({ square: next.from, verbose: true }).some((m) => m.to === next.to)
   ) {
-    return { arrow: next, text: 'That opens a path for ' + name(first.color, next.piece) + '.' }
+    return {
+      idea: 'open',
+      arrow: next,
+      text: 'That opens a path for ' + name(first.color, next.piece) + '.',
+    }
   }
-  if (first.captured) return { arrow: first, text: describe(first) }
+  if (first.captured) return { idea: 'capture', arrow: first, text: describe(first) }
   if (
     !responses.some((m) => m.to === first.to && m.captured) &&
     new Chess(first.before).isAttacked(first.from, other(first.color))
   )
-    return { arrow: first, text: actor + ' moves out of danger.' }
+    return { idea: 'escape', arrow: first, text: actor + ' moves out of danger.' }
   const center = ['e4', 'd4', 'e5', 'd5'].find(
     (square) => !board.get(square) && board.attackers(square, first.color).includes(first.to),
   )
   if (center && (first.piece === 'p' || moves.some((m) => m.to === center)))
     return {
+      idea: 'center',
       arrow: { from: first.to, to: center },
       text: actor + ' covers the center square ' + center + '.',
     }
   if (['b', 'n'].includes(first.piece) && '18'.includes(first.from[1]))
-    return { arrow: first, text: actor + ' comes off the back row and into play.' }
+    return { idea: 'develop', arrow: first, text: actor + ' comes off the back row and into play.' }
   if (reply) return { reply: true, arrow: reply, text: describe(reply, true) }
   return { arrow: first, text: describe(first) }
 }

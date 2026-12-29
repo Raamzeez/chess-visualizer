@@ -13,6 +13,7 @@ test('review a game, compare a forced mate, and return to the played move', asyn
     .getByLabel('PGN', { exact: true })
     .fill('[White "Alice"]\n[Black "Bob"]\n\n1. f3 e5 2. g4 Qh4# 0-1')
   await button('Analyze game').click()
+  await button('Analysis').click()
   await button('Jump to 2. g4').click()
   await expect(page.getByText(/Black’s queen can end the game in one move/)).toBeVisible({
     timeout: 15000,
@@ -32,7 +33,9 @@ test('review a game, compare a forced mate, and return to the played move', asyn
   await button('Flip board').click()
   await button('Key moments').click()
   await page.getByLabel('Filter side').selectOption('w')
-  await expect(page.getByRole('button', { name: /2. g4.*Blunder/ })).toBeVisible()
+  await page.getByRole('button', { name: /Pawn to g4.*Blunder/ }).click()
+  await expect(button('Coach')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button('Play lesson')).toBeVisible()
   await page.setViewportSize({ width: 375, height: 812 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
   expect(errors).toEqual([])
@@ -58,6 +61,7 @@ test('open a file, use full Stockfish and review a checkmate on mobile', async (
   const response = await download
   expect(response.ok()).toBeTruthy()
   expect(await response.finished()).toBeNull()
+  await page.getByRole('button', { name: 'Analysis', exact: true }).click()
   await expect(page.getByText(/king has no escape/)).toBeVisible()
   await expect(page.getByRole('heading', { name: '4. Qxf7#' })).toBeVisible()
 })
@@ -67,6 +71,7 @@ test('the lesson shows one threat at a time and restores the board after the cap
 }) => {
   const button = (name) => page.getByRole('button', { name, exact: true })
   await page.goto('/')
+  await button('Analysis').click()
   const board = page.getByRole('img', { name: /Highlight|Played b7/ })
   const played = page.getByRole('button', { name: /Played.*Pawn to b5/ })
   await played.click()
@@ -103,7 +108,7 @@ test('refresh restores the last game, move and edited name across imports', asyn
   await button('Analyze game').click()
   await button('Go to end').click()
   await page.reload()
-  await expect(page.getByRole('heading', { name: '2. Nf3' })).toBeVisible()
+  await expect(page.getByText('Move 2 · White', { exact: true })).toBeVisible()
   await button('My games').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('button', { name: /\d+:\d+.*Alice vs Bob/ })).toBeVisible()
@@ -116,13 +121,13 @@ test('refresh restores the last game, move and edited name across imports', asyn
   await page.getByLabel('PGN', { exact: true }).fill('1. d4 d5 *')
   await button('Analyze game').click()
   await page.reload()
-  await expect(page.getByRole('heading', { name: '1. d4' })).toBeVisible()
+  await expect(page.getByText('Move 1 · White', { exact: true })).toBeVisible()
   await page.setViewportSize({ width: 375, height: 812 })
   await button('My games').click()
   await expect(dialog.getByRole('button', { name: /^Rematch/ })).toBeVisible()
   await dialog.getByRole('button', { name: /^Friday blitz/ }).click()
   await page.reload()
-  await expect(page.getByRole('heading', { name: '2. Nf3' })).toBeVisible()
+  await expect(page.getByText('Move 2 · White', { exact: true })).toBeVisible()
   await expect(page.getByText('Friday blitz', { exact: false })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
 })
@@ -157,7 +162,7 @@ test('storage failures leave the imported game available for this session', asyn
   await page.getByLabel('PGN', { exact: true }).fill('1. c4 e5 *')
   await page.getByRole('button', { name: 'Analyze game' }).click()
   await expect(page.getByRole('alert')).toContainText('Changes may be lost')
-  await expect(page.getByRole('heading', { name: '1. c4' })).toBeVisible()
+  await expect(page.getByText('Move 1 · White', { exact: true })).toBeVisible()
 })
 
 test('compares the two moves from the original position and previews every alternative', async ({
@@ -165,6 +170,7 @@ test('compares the two moves from the original position and previews every alter
 }) => {
   const button = (name) => page.getByRole('button', { name, exact: true })
   await page.goto('/')
+  await button('Analysis').click()
   const board = page.getByRole('img', { name: /Played b7 to b5.*Best e7 to c7/ })
   await expect(board).toHaveAccessibleName(/Black pawn on b7.*Black queen on e7/, {
     timeout: 15000,
@@ -182,4 +188,71 @@ test('compares the two moves from the original position and previews every alter
     await button('Back to game').click()
     await expect(board).toBeVisible()
   }
+})
+
+test('Coach rewinds both branches, narrates the visible step and stops when dismissed', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const voice = { localService: true, lang: 'en-US', name: 'Test voice' }
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text
+      }
+    }
+    speechSynthesis.getVoices = () => [voice]
+    speechSynthesis.speak = (u) => {
+      window.sentence = u.text
+    }
+    speechSynthesis.cancel = () => {
+      window.sentence = null
+    }
+  })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const sentence = () => page.evaluate(() => window.sentence)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Make room for the bishop' })).toBeVisible()
+  await expect(button('Play best line')).toHaveCount(0)
+  await button('Play lesson').click()
+  await expect.poll(sentence).toMatch(/pawn moves to B 5/)
+  await button('Pause lesson').click()
+  await expect.poll(sentence).toBeNull()
+  await button('Next move').click()
+  await expect(page.getByRole('img', { name: /White knight on b5/ })).toBeVisible()
+  await page.getByText('Lesson steps').click()
+  await page.getByRole('button', { name: /Rewind/ }).click()
+  await expect(page.getByRole('img', { name: /Black pawn on b7.*Black queen on e7/ })).toBeVisible()
+  await button('Next move').click()
+  await button('Rotate').click()
+  await expect(page.getByRole('img', { name: /Black queen on c7/ })).toBeVisible()
+  await button('Reset view').click()
+  await button('Resume lesson').click()
+  await expect.poll(sentence).toMatch(/queen moves to C 7/)
+  await button('Narration').click()
+  await expect.poll(sentence).toBeNull()
+  await button('Narration').click()
+  await expect.poll(sentence).toMatch(/queen moves to C 7/)
+  await page.keyboard.press('Escape')
+  await expect.poll(sentence).toBeNull()
+  await expect(page.getByRole('img', { name: /Played b7 to b5.*Best e7 to c7/ })).toBeVisible()
+})
+
+test('a phone can play a captioned lesson, scrub and replay in 2D', async ({ page }) => {
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/')
+  await button('2D').click()
+  await button('Narration').click()
+  await button('Play lesson').click()
+  await expect(page.getByRole('img', { name: /Black pawn on b5/ })).toBeInViewport({ ratio: 0.95 })
+  await expect(button('Pause lesson')).toBeInViewport()
+  await expect(page.getByRole('img', { name: /White knight on b5/ })).toBeVisible({
+    timeout: 10000,
+  })
+  await button('Go to end').click()
+  await button('Replay lesson').click()
+  await expect(page.getByRole('img', { name: /Black pawn on b5/ })).toBeVisible()
+  await button('End lesson').click()
+  await expect(button('Play lesson')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
 })
