@@ -1,0 +1,48 @@
+# Knightline
+
+[Open Knightline](https://chess.raamzeez.com) to review a chess game in your browser. Paste one standard PGN or open a PGN file. The sample is Paul Morphy’s 1858 Opera Game.
+
+## Review a game
+
+- Choose **Key moments** and filter to your color. The biggest evaluation swings appear first. Select any move on the graph or in the move list to review it.
+- The orange arrow shows the played move and green shows the engine choice. A single green arrow means they match. Select **Played** or **Best move** to follow that choice. **Other lines** opens more continuations.
+- **Play best line** animates the engine’s continuation. Pause and step with the arrow keys or select a move in the line. Press Escape or choose **Back to game** to return to the original position.
+- Flip the board, adjust its tilt in Settings, or switch to 2D. Browsers without WebGL use 2D.
+- Scores are from White’s perspective. A positive score favors White. A negative score favors Black. One point is roughly a pawn. M2 means White can force mate in two moves. −M2 means Black can.
+- **Settings** lets you change search depth or download the full Stockfish 19 engine (about 95 MiB). Changing either restarts the review. The default is Stockfish 19 Lite at depth 14. Higher depths can be slow.
+
+## How it works
+
+Stockfish runs in a single Web Worker on your device. No account, API key, or daily quota is required. The app keeps your PGN in memory and never sends it to the host. Refreshing clears the game.
+
+For every position before a move, Knightline requests up to three principal variations from Stockfish. If the played move is missing, a second search considers that move alone. The selected position gets priority after the current search. The graph shows the scores for played moves.
+
+Move labels are Knightline heuristics. For a score in centipawns, the comparison uses `1 / (1 + exp(-score / 350))` to give closer games more weight. Drops of 0.045, 0.11 and 0.22 correspond to inaccuracy, mistake and blunder. The engine’s top move gets Best. Forced mates have separate rules. The win/draw/loss figures in engine details come from Stockfish and assume engine play.
+
+Explanations use legal moves, attacked squares, captures and the engine's projected line. An opponent can deviate from a projected line. A material count at the end of a line can include an unfinished exchange. Deeper searches may change scores, choices and labels. PGN annotations and side variations are skipped in favor of the main game.
+
+## Development
+
+Use Node.js 24 and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+For a production build and tests:
+
+```sh
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser tests start the built site on localhost. Set `BASE_URL` to test an existing deployment or `CHROME_CHANNEL=chrome` to use installed Chrome. The full-engine test downloads the engine.
+
+Serve the generated `dist/` directory at the origin root with the `application/wasm` MIME type. Alternatively, `npm start` serves it at http://127.0.0.1:8765 for a local reverse proxy. The build copies single-threaded engine files from the pinned npm package. No chess engine runs on the server.
+
+## License and credits
+
+Knightline is available under [GPL v3 or later](LICENSE). The distributed Stockfish.js engines are GPL v3. See [Stockfish.js v19.0.2 source and build scripts](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) and [Stockfish](https://github.com/official-stockfish/Stockfish). The project uses chess.js for rules, Three.js for the custom chess set, React, Lucide, Inter, Manrope and Noto Sans Symbols 2. The build includes [third-party licenses](https://chess.raamzeez.com/engine/licenses.txt).
