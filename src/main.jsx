@@ -32,7 +32,6 @@ import {
   coach,
   describe,
   value,
-  idea,
   outlook,
   outcome,
 } from './chess'
@@ -285,7 +284,42 @@ function Details({ line, color }) {
     </details>
   )
 }
-function Review({ review: r, move, start, status, ready }) {
+function Lesson({ steps, focus, choose, start, review }) {
+  const arrow = focus.arrow
+  const reply = focus.label === 'Reply'
+  return (
+    <div className={'lesson ' + focus.tone}>
+      {steps.length > 1 && (
+        <div className="steps">
+          {steps.map((s, i) => (
+            <button key={s.label} aria-pressed={focus === s} onClick={() => choose(i)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="explain" aria-live="polite">
+        <strong>{focus.text}</strong>
+        {focus.label === 'Instead' && (
+          <button onClick={() => choose(steps.indexOf(focus) + 1)}>
+            Show what changes <ArrowRight />
+          </button>
+        )}
+        {reply && (
+          <button onClick={() => start(review.played, 'Played line', false, 2)}>
+            {arrow.captured
+              ? 'Show capture'
+              : arrow.san.endsWith('#')
+                ? 'Show checkmate'
+                : 'Show reply'}{' '}
+            <ArrowRight />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+function Review({ review: r, move, start, status, ready, steps, focus, choose }) {
   if (!r)
     return (
       <div className="review">
@@ -302,7 +336,7 @@ function Review({ review: r, move, start, status, ready }) {
         <h2>{notation(move)}</h2>
         <Badge grade={grade} />
       </div>
-      <p>{coach(move, r)}</p>
+      <Lesson {...{ steps, focus, choose, start, review: r }} />
       <div className="choices">
         <button onClick={() => start(played, 'Played line')}>
           <small>
@@ -376,7 +410,7 @@ function Line({ path, step, go, exit, move }) {
       </div>
       <p>
         {last
-          ? describe(last) + ' ' + (last.san.endsWith('#') ? '' : idea(last))
+          ? describe(last)
           : side(move.color) + ' to move. Step forward to see the continuation.'}
       </p>
       <strong className="outcome">{outcome(path.line, path.moves)}</strong>
@@ -457,6 +491,7 @@ function App() {
     [playing, play] = useState(false),
     [begin, setBegin] = useState(false)
   const [ready, setReady] = useState(false)
+  const [lessonStep, setLessonStep] = useState(null)
   const current = useRef(index)
   current.current = index
   const { moves } = game,
@@ -465,6 +500,7 @@ function App() {
   const count = Object.keys(reviews).length,
     complete = count === moves.length
   function reset() {
+    setLessonStep(null)
     setReady(false)
     setReviews({})
     fail(false)
@@ -472,6 +508,7 @@ function App() {
     play(false)
   }
   function go(i) {
+    setLessonStep(null)
     setIndex(i)
     setPath(null)
     setBegin(false)
@@ -497,9 +534,9 @@ function App() {
       ),
     [moves, depth, full],
   )
-  function start(line, title, auto = false) {
+  function start(line, title, auto = false, initial = 1) {
     setPath({ title, line, moves: variation(move.before, line.pv) })
-    setStep(auto ? 0 : 1)
+    setStep(auto ? 0 : initial)
     play(auto)
   }
   const pos = path ? step : begin ? 0 : index + 1,
@@ -508,6 +545,7 @@ function App() {
     if (n < 0 || n > max) return
     if (path) setStep(n)
     else {
+      setLessonStep(null)
       setIndex(Math.max(0, n - 1))
       setBegin(!n)
       setMoments(false)
@@ -531,14 +569,17 @@ function App() {
     return () => window.removeEventListener('keydown', onKey)
   })
   const played = path ? path.moves[step - 1] : begin ? null : move
-  const fen = played?.after ?? move.before
-  const best = useMemo(
-    () => (review && !path && !begin ? variation(move.before, [review.best.pv[0]])[0] : null),
-    [move, review, path, begin],
-  )
+  const steps = useMemo(() => (review ? coach(move, review) : []), [move, review])
+  const focus = steps[lessonStep] ?? steps.find((s) => s.tone === 'danger') ?? steps[0]
+  const preview = !path && !begin && !moments && !playing && focus
+  const fen = (preview ? focus.applied : played)?.after ?? move.before
+  const arrow = preview ? focus.arrow : played
+  const tone = preview ? focus.tone : 'move'
   const history = path
     ? moves.slice(0, index).concat(path.moves.slice(0, step))
-    : moves.slice(0, pos)
+    : preview
+      ? moves.slice(0, index).concat(focus.applied ?? [])
+      : moves.slice(0, pos)
   const status = error
     ? 'Engine unavailable'
     : complete
@@ -617,8 +658,7 @@ function App() {
             </div>
           </Player>
           <Board
-            {...{ fen, flipped, three, tilt, played, best }}
-            grade={review?.grade}
+            {...{ fen, flipped, three, tilt, arrow, tone }}
             disable3d={() => {
               setThree(false)
               setAvailable(false)
@@ -658,6 +698,7 @@ function App() {
               onClick={() => {
                 play(false)
                 setPath(null)
+                setLessonStep(null)
                 setMoments(true)
               }}
             >
@@ -683,7 +724,13 @@ function App() {
               </button>
             </div>
           ) : (
-            <Review {...{ move, review, start, status, ready }} />
+            <Review
+              {...{ move, review, start, status, ready, steps, focus: playing ? steps[0] : focus }}
+              choose={(i) => {
+                play(false)
+                setLessonStep(i)
+              }}
+            />
           )}
           {!moments && <Moves {...{ moves, reviews, index, go }} />}
         </aside>

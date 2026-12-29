@@ -27,14 +27,14 @@ test('converts engine scores to White perspective but grades for the mover', () 
   assert.equal(score(best), '+2.25')
   assert.equal(compare(best, played, move).loss, 203)
   assert.equal(compare(best, played, move).grade, 'Mistake')
-  assert.match(coach(move, { best, played }), /clears a path for the bishop/)
+  assert.match(coach(move, { best, played }).at(-1).text, /opens a path for Black’s bishop/)
   assert.equal(parseInfo(line.replace('wdl', 'upperbound wdl'), 'b'), undefined)
 })
 test('reports a forced mate and the actual reply without an off-by-one', () => {
   const m = parseGame('1. f3 e5 2. g4 Qh4#').moves[2]
   const played = parseInfo('info depth 10 multipv 1 score mate -1 pv g2g4 d8h4', 'w')
   const best = { pv: ['e2e4'], cp: 0 }
-  assert.match(coach(m, { best, played }), /checkmate in 1/)
+  assert.match(coach(m, { best, played })[1].text, /end the game in one move/)
   assert.equal(score(played), '−M1')
   assert.equal(variation(m.before, played.pv)[1].san, 'Qh4#')
   assert.equal(compare(best, played, m).grade, 'Blunder')
@@ -44,5 +44,42 @@ test('recognizes missed mating sequences', () => {
   const best = { pv: ['b3b8', 'd7b8', 'd1d8'], cp: 99998, mate: 2 }
   assert.equal(compare(best, { cp: 99998 }, m).grade, 'Best')
   assert.equal(compare(best, { cp: 0 }, { color: 'w', lan: 'b3b4' }).grade, 'Missed mate')
-  assert.match(coach(m, { grade: 'Best', played: best, best }), /checkmate in 2/)
+  assert.match(coach(m, { grade: 'Best', played: best, best }).at(-1).text, /checkmate in 2/)
+})
+
+test('shows the rook capture and the alternative queen attack on separate boards', () => {
+  const fen = '2N2rk1/8/8/q7/8/8/4Q3/6K1 w - - 0 19'
+  const move = variation(fen, ['e2f1'])[0]
+  const lesson = coach(move, { played: { pv: ['e2f1', 'f8c8'] }, best: { pv: ['e2d2', 'a5d2'] } })
+  const [played, reply, instead, why] = lesson
+  assert.equal(played.applied.after, move.after)
+  assert.equal(reply.applied.after, move.after)
+  assert.equal(reply.arrow.from, 'f8')
+  assert.equal(reply.arrow.to, 'c8')
+  assert.equal(reply.text, 'Black’s rook can take White’s knight.')
+  assert.equal(instead.applied, undefined)
+  assert.equal(instead.arrow.to, 'd2')
+  assert.equal(why.applied.after, instead.arrow.after)
+  assert.equal(why.arrow.from, 'd2')
+  assert.equal(why.arrow.to, 'a5')
+  assert.match(why.text, /White’s queen attacks Black’s queen/)
+  assert.match(why.text, /knight is still at risk/)
+  assert.ok(lesson.every((s) => !/[a-h][1-8]/.test(s.text)))
+})
+
+test('a pinned piece cannot be presented as able to take a queen', () => {
+  const fen = '4r2k/8/8/8/3q4/8/4R3/4K3 w - - 0 1'
+  const [move] = variation(fen, ['e2e4'])
+  const best = { pv: [move.lan, 'd4e4'] }
+  const steps = coach(move, { best, played: best })
+  assert.ok(!steps.some((s) => s.text.includes('attacks Black’s queen')))
+})
+
+test('checks point to the king and a discovered check names the actual attacker', () => {
+  const fen = '4k3/8/8/8/8/8/4B3/4R1K1 w - - 0 1'
+  const [move] = variation(fen, ['e2f3'])
+  const best = { pv: [move.lan] }
+  const why = coach(move, { best, played: best }).at(-1)
+  assert.deepEqual(why.arrow, { from: 'e1', to: 'e8' })
+  assert.match(why.text, /rook attacks Black’s king/)
 })

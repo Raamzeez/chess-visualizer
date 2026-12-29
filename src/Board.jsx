@@ -6,26 +6,63 @@ import { side, pieces } from './chess'
 const files = 'abcdefgh'
 const flat = (x, z) => [(x + 4) * 125, (z + 4) * 125]
 export const glyph = (p) => '♚♛♜♝♞♟'['kqrbnp'.indexOf(p.type)]
-function Arrow({ move, center, color }) {
-  const [x, y] = center(move.from),
-    [a, b] = center(move.to)
-  const length = Math.hypot(x - a, y - b) - 10
+const tones = {
+  danger: ['#d24439', '#f7b4a4'],
+  good: ['#00815b', '#a9de9b'],
+  move: ['#bd7a13', '#f1d383'],
+}
+function Focus({ arrow, center, tone }) {
+  const [color] = tones[tone]
+  const [x, y] = center(arrow.from),
+    [a, b] = center(arrow.to)
+  const distance = Math.hypot(x - a, y - b)
+  const inset = Math.min(40, distance * 0.28)
+  const length = distance - 2 * inset
+  const head = Math.min(32, length * 0.63)
+  const target = arrow.isEnPassant?.() ? arrow.to[0] + arrow.from[1] : arrow.to
   return (
-    <g
-      transform={`translate(${x} ${y}) rotate(${(Math.atan2(b - y, a - x) * 180) / Math.PI})`}
-      className="arrow"
-    >
-      <path
-        fill={color}
-        stroke="#ffffffaa"
-        strokeWidth="2.5"
-        strokeLinejoin="round"
-        d={`M 0 -11 H ${length - 39} V -29 L ${length} 0 l -39 29 V 11 H 0 a 11 11 0 0 1 0 -22`}
-      />
+    <g className="arrow" aria-label={arrow.from + ' to ' + arrow.to}>
+      {[...new Set([arrow.from, target])].map((square) => {
+        const corners = [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ]
+          .map(
+            ([dx, dy]) =>
+              'M' +
+              center(square, dx * 0.21, dy * 0.46) +
+              ' L' +
+              center(square, dx * 0.46, dy * 0.46) +
+              ' L' +
+              center(square, dx * 0.46, dy * 0.21),
+          )
+          .join(' ')
+        return (
+          <g key={square} fill="none" strokeLinejoin="round" strokeLinecap="round">
+            <path d={corners} stroke="white" strokeWidth="12" />
+            <path d={corners} stroke={color} strokeWidth="8" />
+          </g>
+        )
+      })}
+      {distance > 0 && (
+        <g
+          transform={`translate(${x} ${y}) rotate(${(Math.atan2(b - y, a - x) * 180) / Math.PI}) translate(${inset} 0)`}
+        >
+          <path
+            fill={color}
+            stroke="white"
+            strokeWidth="3"
+            strokeLinejoin="round"
+            d={`M0 -9 H${length - head} V-23 L${length} 0 l${-head} 23 V9 H0 a9 9 0 0 1 0 -18`}
+          />
+        </g>
+      )}
     </g>
   )
 }
-function Board({ fen, flipped, three, tilt, played, best, disable3d, grade }) {
+function Board({ fen, flipped, three, tilt, arrow, tone, disable3d }) {
   const canvas = useRef(),
     scene = useRef()
   const [projection, setProjection] = useState(null)
@@ -36,12 +73,10 @@ function Board({ fen, flipped, three, tilt, played, best, disable3d, grade }) {
         square = files[j % 8] + (8 - Math.floor(j / 8))
       const dark = ((i % 8) + Math.floor(i / 8)) % 2
       let paint = dark ? '#709081' : '#efdfbf'
-      if (played?.from === square || played?.to === square)
-        paint = best && grade !== 'Best' ? '#edaa79' : '#d7c865'
-      if (best?.to === square) paint = '#96cb75'
+      if (arrow && [arrow.from, arrow.to].includes(square)) paint = tones[tone][1]
       return { square, piece: board[j], paint }
     })
-  }, [fen, flipped, played, best, grade])
+  }, [fen, flipped, arrow, tone])
   useLayoutEffect(() => {
     if (!three) return
     try {
@@ -59,9 +94,9 @@ function Board({ fen, flipped, three, tilt, played, best, disable3d, grade }) {
     if (scene.current) setProjection({ project: scene.current.update(cells, tilt) })
   }, [cells, tilt, three])
   const xy = three && projection ? projection.project : flat
-  function center(square) {
+  function center(square, dx = 0, dy = 0) {
     const i = cells.findIndex((c) => c.square === square)
-    return xy((i % 8) - 3.5, Math.floor(i / 8) - 3.5)
+    return xy((i % 8) - 3.5 + dx, Math.floor(i / 8) - 3.5 + dy)
   }
   return (
     <div className={'board ' + (three ? 'solid' : 'flat')}>
@@ -69,10 +104,13 @@ function Board({ fen, flipped, three, tilt, played, best, disable3d, grade }) {
       <svg
         viewBox={three ? '0 0 1000 850' : '0 0 1000 1000'}
         role="img"
-        aria-label={cells
-          .filter((c) => c.piece)
-          .map(({ piece: p, square }) => side(p.color) + ' ' + pieces[p.type] + ' on ' + square)
-          .join(', ')}
+        aria-label={
+          (arrow ? 'Highlight ' + arrow.from + ' to ' + arrow.to + '. ' : '') +
+          cells
+            .filter((c) => c.piece)
+            .map(({ piece: p, square }) => side(p.color) + ' ' + pieces[p.type] + ' on ' + square)
+            .join(', ')
+        }
       >
         {!three &&
           cells.map(({ piece, paint, square }, i) => (
@@ -99,14 +137,7 @@ function Board({ fen, flipped, three, tilt, played, best, disable3d, grade }) {
             </g>
           )
         })}
-        {played && (
-          <Arrow
-            move={played}
-            center={center}
-            color={best && grade !== 'Best' ? '#e46742' : best ? '#13a868' : '#d6a823'}
-          />
-        )}
-        {best && best.lan !== played?.lan && <Arrow move={best} center={center} color="#0fa667" />}
+        {arrow && <Focus {...{ arrow, center, tone }} />}
       </svg>
     </div>
   )

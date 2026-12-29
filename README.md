@@ -5,7 +5,9 @@
 ## Review a game
 
 - Choose **Key moments** and filter to your color. The biggest evaluation swings appear first. Select any move on the graph or in the move list to review it.
-- The orange arrow shows the played move and green shows the engine choice. A single green arrow means they match. Select **Played** or **Best move** to follow that choice. **Other lines** opens more continuations.
+- **Played** shows the game move. **Reply** previews what the opponent could do. A red arrow highlights an immediate threat. Choose **Show capture** to see the piece disappear.
+- **Instead** goes back to the original position and shows the recommended move in green. **Why** highlights what changes, such as a new attack or an open path. When there is no clear tactical explanation, **Next** previews a possible reply. The steps depend on the position.
+- Select either score card to follow that choice. **Other lines** opens more continuations.
 - **Play best line** animates the engine’s continuation. Pause and step with the arrow keys or select a move in the line. Press Escape or choose **Back to game** to return to the original position.
 - Flip the board, adjust its tilt in Settings, or switch to 2D. Browsers without WebGL use 2D.
 - Scores are from White’s perspective. A positive score favors White. A negative score favors Black. One point is roughly a pawn. M2 means White can force mate in two moves. −M2 means Black can.

@@ -793,3 +793,58 @@ progress::-webkit-progress-value {
   margin-bottom: 12px;
   color: var(--green);
 }
+.lesson {
+  --ink: #80520d;
+  --wash: #fff6e2;
+  margin: 12px 0 16px;
+}
+.lesson.danger {
+  --ink: #a4342c;
+  --wash: #fff0ec;
+}
+.lesson.good {
+  --ink: #126046;
+  --wash: #edf7f1;
+}
+.steps {
+  display: flex;
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+  background: #f0f2ef;
+}
+.steps button {
+  flex: 1;
+  padding: 8px 3px;
+  font-size: 13px;
+  color: #5c6761;
+}
+.steps button[aria-pressed='true'] {
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 1px 4px #19291b20;
+}
+.explain {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 4px;
+  padding: 13px 15px;
+  margin-top: 9px;
+  background: var(--wash);
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.explain button {
+  font-size: 13px;
+  padding: 3px 0;
+}
+.explain button:hover {
+  background: none;
+  text-decoration: underline;
+}
+.explain svg {
+  width: 16px;
+}
