@@ -389,40 +389,110 @@ p {
   color: #525e59;
   margin: 12px 0 18px;
 }
-.choices {
-  display: flex;
-  gap: 10px;
+.compare {
+  color: var(--green);
+  margin-left: auto;
+  font-size: 13px;
+  padding: 7px;
 }
-.choices button {
-  border: 1px solid var(--line);
+.compare svg {
+  width: 15px;
+}
+.choices {
+  display: grid;
+  gap: 9px;
+  margin-top: 14px;
+}
+.choice {
   display: block;
   text-align: left;
-  width: 50%;
   padding: 12px 14px;
-  border-radius: 11px;
+  border: 1px solid var(--outline);
+  background: var(--wash);
+  border-radius: 12px;
 }
-.choices button + button {
-  background: #edf7f1;
-  color: #126046;
-  border-color: #c4e3d1;
+.choice.move {
+  --ink: #ab431c;
+  --wash: #fff6ef;
+  --outline: #f0d6c5;
 }
-.choices button:hover {
-  border-color: var(--green);
+.choice.good {
+  --ink: #106647;
+  --wash: #edf8f1;
+  --outline: #bfdece;
 }
-.choices small {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 7px;
+.choice:hover,
+.choice[aria-pressed='true'] {
+  background: var(--wash);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
-.choices .row {
-  font-size: 18px;
+.choice .row {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.choice .key {
+  color: var(--ink);
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: -0.5px;
 }
-.choices .row span {
-  font: 600 14px 'Inter Variable';
-  letter-spacing: 0;
+.choice .key::before {
+  content: '';
+  display: inline-block;
+  background: currentColor;
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+}
+.choice strong {
+  font-size: 16px;
+  letter-spacing: -0.35px;
+}
+.choice b {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--ink);
+}
+.reason,
+.optionReason {
+  display: block;
+  font-weight: 450;
+  font-size: 14px;
+  line-height: 1.42;
+  margin-top: 6px;
+  color: #414e49;
+}
+.otherMoves {
+  display: flex;
+  gap: 9px;
+  margin-top: 10px;
+}
+.otherMoves button {
+  border: 1px solid var(--line);
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  align-items: start;
+  font-size: 14px;
+  text-align: left;
+  padding: 10px 12px;
+}
+.otherMoves [aria-pressed='true'] {
+  background: #edf5ff;
+  border-color: #376ab0;
+  color: #214c89;
+}
+.edge {
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.45;
+}
+.showEffect {
+  color: var(--green);
+  border: 1px solid #cadbd4;
 }
 .actions {
   margin: 16px 0;
@@ -459,8 +529,7 @@ summary::-webkit-details-marker {
 summary svg {
   width: 17px;
 }
-summary svg:last-child,
-.line svg {
+summary svg:last-child {
   margin-left: auto;
 }
 details[open] summary svg:last-child {
@@ -469,13 +538,6 @@ details[open] summary svg:last-child {
 details p {
   font-size: 13px;
 }
-.line {
-  display: flex;
-  width: 100%;
-  justify-content: start;
-  margin-top: 8px;
-}
-.line b,
 .back,
 .file,
 .example {
@@ -764,10 +826,6 @@ input {
     padding: 18px;
   }
 }
-.choices small:last-child {
-  margin: 6px 0 0;
-  font-size: 11.5px;
-}
 .sequence {
   position: relative;
 }
@@ -794,62 +852,6 @@ progress::-webkit-progress-value {
   margin-bottom: 12px;
   color: var(--green);
 }
-.lesson {
-  --ink: #80520d;
-  --wash: #fff6e2;
-  margin: 12px 0 16px;
-}
-.lesson.danger {
-  --ink: #a4342c;
-  --wash: #fff0ec;
-}
-.lesson.good {
-  --ink: #126046;
-  --wash: #edf7f1;
-}
-.steps {
-  display: flex;
-  border-radius: 10px;
-  padding: 3px;
-  gap: 2px;
-  background: #f0f2ef;
-}
-.steps button {
-  flex: 1;
-  padding: 8px 3px;
-  font-size: 13px;
-  color: #5c6761;
-}
-.steps button[aria-pressed='true'] {
-  color: var(--ink);
-  background: white;
-  box-shadow: 0 1px 4px #19291b20;
-}
-.explain {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  gap: 4px;
-  padding: 13px 15px;
-  margin-top: 9px;
-  background: var(--wash);
-  border-radius: 10px;
-  color: var(--ink);
-  font-size: 16px;
-  line-height: 1.45;
-}
-.explain button {
-  font-size: 13px;
-  padding: 3px 0;
-}
-.explain button:hover {
-  background: none;
-  text-decoration: underline;
-}
-.explain svg {
-  width: 16px;
-}
-
 .gamesButton {
   font-size: 14px;
 }

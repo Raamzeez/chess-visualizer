@@ -6,9 +6,9 @@
 
 - **My games** lists imports by date, newest first. Enter a name when importing or use the pencil to rename a saved game. Leave it blank for a local timestamp. Reimporting identical PGN text reopens the same entry.
 - Choose **Key moments** and filter to your color. The biggest evaluation swings appear first. Select any move on the graph or in the move list to review it.
-- **Played** shows the game move. **Reply** previews what the opponent could do. A red arrow highlights an immediate threat. Choose **Show capture** to see the piece disappear.
-- **Instead** goes back to the original position and shows the recommended move in green. **Why** highlights what changes, such as a new attack or an open path. When there is no clear tactical explanation, **Next** previews a possible reply. The steps depend on the position.
-- Select either score card to follow that choice. **Other lines** opens more continuations.
+- When your move differs from the engine’s first choice, the board shows the position **before** the move. Orange marks **Played** and green marks **Best**. If the moves match, they share one card.
+- Select a move to see where the piece lands. **Show why** highlights a consequence such as an attack or an open path. **See reply** previews the opponent’s answer, with a further step for the actual move. **Compare** returns to the original position.
+- Select any additional Stockfish option to see its explanation, compare its score to the played move and play through its continuation. Blue marks an alternative, and red marks a possible reply.
 - **Play best line** animates the engine’s continuation. Pause and step with the arrow keys or select a move in the line. Press Escape or choose **Back to game** to return to the original position.
 - Flip the board, adjust its tilt in Settings, or switch to 2D. Browsers without WebGL use 2D.
 - Scores are from White’s perspective. A positive score favors White. A negative score favors Black. One point is roughly a pawn. M2 means White can force mate in two moves. −M2 means Black can.

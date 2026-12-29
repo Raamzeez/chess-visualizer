@@ -13,7 +13,6 @@ import {
   X,
   RotateCcw,
   ChevronDown,
-  Waypoints,
   BookOpen,
   Flag,
   FlipVertical2,
@@ -32,6 +31,7 @@ import {
   number,
   score,
   coach,
+  moveName,
   describe,
   value,
   outlook,
@@ -354,42 +354,7 @@ function Details({ line, color }) {
     </details>
   )
 }
-function Lesson({ steps, focus, choose, start, review }) {
-  const arrow = focus.arrow
-  const reply = focus.label === 'Reply'
-  return (
-    <div className={'lesson ' + focus.tone}>
-      {steps.length > 1 && (
-        <div className="steps">
-          {steps.map((s, i) => (
-            <button key={s.label} aria-pressed={focus === s} onClick={() => choose(i)}>
-              {s.label}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="explain" aria-live="polite">
-        <strong>{focus.text}</strong>
-        {focus.label === 'Instead' && (
-          <button onClick={() => choose(steps.indexOf(focus) + 1)}>
-            Show what changes <ArrowRight />
-          </button>
-        )}
-        {reply && (
-          <button onClick={() => start(review.played, 'Played line', false, 2)}>
-            {arrow.captured
-              ? 'Show capture'
-              : arrow.san.endsWith('#')
-                ? 'Show checkmate'
-                : 'Show reply'}{' '}
-            <ArrowRight />
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-function Review({ review: r, move, start, status, ready, steps, focus, choose }) {
+function Review({ review: r, move, start, status, ready, options, selected, why, choose }) {
   if (!r)
     return (
       <div className="review">
@@ -397,70 +362,111 @@ function Review({ review: r, move, start, status, ready, steps, focus, choose })
         <p>{ready ? 'Looking for the strongest continuation…' : status}</p>
       </div>
     )
-  const { best, played, grade, loss } = r
-  const same = grade === 'Best'
-  const first = variation(move.before, [best.pv[0]])[0]
+  const { best, played, grade } = r
+  const bestOption = options.find((o) => o.line === best)
+  const pick = selected ?? bestOption
+  const { line, effect } = pick
+  const lineTitle =
+    line === best ? 'Best line' : line === played ? 'Played line' : 'Alternative line'
+  const alternatives = options.filter((o) => o.tone === 'option')
+  const showingReply = why && effect.reply
+  const compared = pick.tone === 'option' ? pick : bestOption
+  const difference = (compared.line.cp - played.cp) * (move.color === 'w' ? 1 : -1)
   return (
     <div className="review">
       <div className="row verdict">
         <h2>{notation(move)}</h2>
         <Badge grade={grade} />
-      </div>
-      <Lesson {...{ steps, focus, choose, start, review: r }} />
-      <div className="choices">
-        <button onClick={() => start(played, 'Played line')}>
-          <small>
-            <span className={'dot ' + (same ? 'green' : 'orange')} />
-            Played
-          </small>
-          <div className="row">
-            {move.san}
-            <span>{score(played)}</span>
-          </div>
-          <small>{outlook(played)}</small>
-        </button>
-        <button onClick={() => start(best, 'Best line')}>
-          <small>
-            <span className="dot green" />
-            Best move
-          </small>
-          <div className="row">
-            {first.san}
-            <span>{score(best)}</span>
-          </div>
-          <small>{outlook(best)}</small>
-        </button>
-      </div>
-      <div className="row actions">
-        <span>
-          {same
-            ? 'Top engine choice'
-            : best.mate != null || played.mate != null
-              ? 'Mate comparison'
-              : loss === 0
-                ? 'Equal or close'
-                : (loss / 100).toFixed(2) + ' better for ' + side(move.color)}
-        </span>
-        <button className="primary" onClick={() => start(best, 'Best line', true)}>
-          <Play fill="currentColor" /> Play best line
-        </button>
-      </div>
-      <details>
-        <summary>
-          <Waypoints />
-          Other lines <ChevronDown />
-        </summary>
-        {r.lines.slice(1).map((l) => (
-          <button key={l.pv[0]} className="line" onClick={() => start(l, 'Alternative line')}>
-            <b>{score(l)}</b>{' '}
-            {variation(move.before, l.pv.slice(0, 5))
-              .map((m) => m.san)
-              .join(' ')}{' '}
-            <ChevronRight />
+        {selected && (
+          <button className="compare" onClick={() => choose(null)}>
+            <RotateCcw /> Compare
           </button>
-        ))}
-        {r.lines.length === 1 && <p>Only one legal move.</p>}
-      </details>
+        )}
+      </div>
+      <div className="choices">
+        {options
+          .filter((o) => o.tone !== 'option')
+          .map((o) => (
+            <button
+              className={'choice ' + o.tone}
+              key={o.label}
+              aria-pressed={selected === o}
+              onClick={() => choose(o)}
+            >
+              <span className="row">
+                <span className="key">{o.label}</span>
+                <strong>{moveName(o.move)}</strong>
+                <b>{score(o.line)}</b>
+              </span>
+              <span className="reason">{o.effect.text}</span>
+            </button>
+          ))}
+      </div>
+      {alternatives.length > 0 && (
+        <div className="otherMoves">
+          {alternatives.map((o) => (
+            <button key={o.label} aria-pressed={selected === o} onClick={() => choose(o)}>
+              <small>
+                {o.label} · {score(o.line)}
+              </small>
+              {moveName(o.move)}
+            </button>
+          ))}
+        </div>
+      )}
+      {pick.tone === 'option' && (
+        <p className="optionReason" aria-live="polite">
+          {effect.text}
+        </p>
+      )}
+      {showingReply &&
+        effect.text !== describe(effect.arrow, true) &&
+        !effect.arrow.san.endsWith('#') && (
+          <p className="optionReason">{describe(effect.arrow, true)}</p>
+        )}
+      <div className="row actions">
+        {showingReply ? (
+          <button className="showEffect" onClick={() => start(line, lineTitle, false, 2)}>
+            {effect.arrow.san.endsWith('#')
+              ? 'Show checkmate'
+              : effect.arrow.captured
+                ? 'Show capture'
+                : 'Show reply'}{' '}
+            <ArrowRight />
+          </button>
+        ) : (
+          effect.arrow && (
+            <button className="showEffect" onClick={() => choose(pick, !why)}>
+              {why ? 'Show move' : effect.reply ? 'See reply' : 'Show why'} <ArrowRight />
+            </button>
+          )
+        )}
+        <button className="primary" onClick={() => start(line, lineTitle, true)}>
+          <Play fill="currentColor" />{' '}
+          {line === best ? 'Play best line' : line === played ? 'Replay move' : 'Play this line'}
+        </button>
+      </div>
+      <div className="edge">
+        {compared.line === played
+          ? 'You played Stockfish’s first choice.'
+          : compared.line.mate != null || played.mate != null
+            ? 'Played · ' +
+              outlook(played) +
+              ' / ' +
+              compared.label +
+              ' · ' +
+              outlook(compared.line)
+            : difference === 0
+              ? 'Both moves score the same.'
+              : moveName(compared.move) +
+                ' is ' +
+                (Math.abs(difference) / 100).toFixed(2) +
+                ' points ' +
+                (difference > 0 ? 'better' : 'worse') +
+                ' for ' +
+                side(move.color) +
+                '.'}
+      </div>
     </div>
   )
 }
@@ -566,7 +572,7 @@ function App() {
     [playing, play] = useState(false),
     [begin, setBegin] = useState(initial.position === 0)
   const [ready, setReady] = useState(false)
-  const [lessonStep, setLessonStep] = useState(null)
+  const [selection, setSelection] = useState(null)
   const current = useRef(index)
   current.current = index
   const { moves } = game,
@@ -575,7 +581,7 @@ function App() {
   const count = Object.keys(reviews).length,
     complete = count === moves.length
   function reset() {
-    setLessonStep(null)
+    setSelection(null)
     setReady(false)
     setReviews({})
     fail(false)
@@ -583,7 +589,7 @@ function App() {
     play(false)
   }
   function go(i) {
-    setLessonStep(null)
+    setSelection(null)
     setIndex(i)
     setPath(null)
     setBegin(false)
@@ -652,7 +658,7 @@ function App() {
     if (n < 0 || n > max) return
     if (path) setStep(n)
     else {
-      setLessonStep(null)
+      setSelection(null)
       setIndex(Math.max(0, n - 1))
       setBegin(!n)
       setMoments(false)
@@ -676,17 +682,24 @@ function App() {
     return () => window.removeEventListener('keydown', onKey)
   })
   const played = path ? path.moves[step - 1] : begin ? null : move
-  const steps = useMemo(() => (review ? coach(move, review) : []), [move, review])
-  const focus = steps[lessonStep] ?? steps.find((s) => s.tone === 'danger') ?? steps[0]
-  const preview = !path && !begin && !moments && !playing && focus
-  const fen = (preview ? focus.applied : played)?.after ?? move.before
-  const arrow = preview ? focus.arrow : played
-  const tone = preview ? focus.tone : 'move'
+  const options = useMemo(() => (review ? coach(move, review) : []), [move, review])
+  const selected = selection?.option
+  const why = selection?.why
+  const preview = !path && !begin && !moments && !playing && review
+  const compare = preview && !selected && review.best.pv[0] !== move.lan
+  const displayed = compare ? null : preview && selected ? selected.move : played
+  const fen = displayed?.after ?? move.before
+  const arrow = compare ? move : preview && why ? selected.effect.arrow : displayed
+  const recommended = compare ? options.find((o) => o.line === review.best).move : null
+  const tone =
+    preview && !compare
+      ? why && selected?.effect.reply
+        ? 'danger'
+        : (selected?.tone ?? 'good')
+      : 'move'
   const history = path
     ? moves.slice(0, index).concat(path.moves.slice(0, step))
-    : preview
-      ? moves.slice(0, index).concat(focus.applied ?? [])
-      : moves.slice(0, pos)
+    : moves.slice(0, index).concat(displayed ?? [])
   const status = error
     ? 'Engine unavailable'
     : complete
@@ -698,7 +711,10 @@ function App() {
           : 'Loading Stockfish…'
   const toggle = () => {
     if (pos === max) seek(0, true)
-    else play(!playing)
+    else {
+      setSelection(null)
+      play(!playing)
+    }
   }
   return (
     <>
@@ -782,7 +798,7 @@ function App() {
             </div>
           </Player>
           <Board
-            {...{ fen, flipped, three, tilt, arrow, tone }}
+            {...{ fen, flipped, three, tilt, arrow, tone, recommended }}
             disable3d={() => {
               setThree(false)
               setAvailable(false)
@@ -822,7 +838,7 @@ function App() {
               onClick={() => {
                 play(false)
                 setPath(null)
-                setLessonStep(null)
+                setSelection(null)
                 setMoments(true)
               }}
             >
@@ -849,10 +865,10 @@ function App() {
             </div>
           ) : (
             <Review
-              {...{ move, review, start, status, ready, steps, focus: playing ? steps[0] : focus }}
-              choose={(i) => {
+              {...{ move, review, start, status, ready, options, selected, why }}
+              choose={(option, why = false) => {
                 play(false)
-                setLessonStep(i)
+                setSelection(option ? { option, why } : null)
               }}
             />
           )}

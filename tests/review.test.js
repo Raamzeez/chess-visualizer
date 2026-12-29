@@ -27,14 +27,14 @@ test('converts engine scores to White perspective but grades for the mover', () 
   assert.equal(score(best), '+2.25')
   assert.equal(compare(best, played, move).loss, 203)
   assert.equal(compare(best, played, move).grade, 'Mistake')
-  assert.match(coach(move, { best, played }).at(-1).text, /opens a path for Black’s bishop/)
+  assert.match(coach(move, { best, played }).at(-1).effect.text, /opens a path for Black’s bishop/)
   assert.equal(parseInfo(line.replace('wdl', 'upperbound wdl'), 'b'), undefined)
 })
 test('reports a forced mate and the actual reply without an off-by-one', () => {
   const m = parseGame('1. f3 e5 2. g4 Qh4#').moves[2]
   const played = parseInfo('info depth 10 multipv 1 score mate -1 pv g2g4 d8h4', 'w')
   const best = { pv: ['e2e4'], cp: 0 }
-  assert.match(coach(m, { best, played })[1].text, /end the game in one move/)
+  assert.match(coach(m, { best, played })[0].effect.text, /end the game in one move/)
   assert.equal(score(played), '−M1')
   assert.equal(variation(m.before, played.pv)[1].san, 'Qh4#')
   assert.equal(compare(best, played, m).grade, 'Blunder')
@@ -44,27 +44,28 @@ test('recognizes missed mating sequences', () => {
   const best = { pv: ['b3b8', 'd7b8', 'd1d8'], cp: 99998, mate: 2 }
   assert.equal(compare(best, { cp: 99998 }, m).grade, 'Best')
   assert.equal(compare(best, { cp: 0 }, { color: 'w', lan: 'b3b4' }).grade, 'Missed mate')
-  assert.match(coach(m, { grade: 'Best', played: best, best }).at(-1).text, /checkmate in 2/)
+  assert.match(coach(m, { grade: 'Best', played: best, best }).at(-1).effect.text, /checkmate in 2/)
 })
 
 test('shows the rook capture and the alternative queen attack on separate boards', () => {
   const fen = '2N2rk1/8/8/q7/8/8/4Q3/6K1 w - - 0 19'
   const move = variation(fen, ['e2f1'])[0]
   const lesson = coach(move, { played: { pv: ['e2f1', 'f8c8'] }, best: { pv: ['e2d2', 'a5d2'] } })
-  const [played, reply, instead, why] = lesson
-  assert.equal(played.applied.after, move.after)
-  assert.equal(reply.applied.after, move.after)
+  const [played, instead] = lesson
+  const reply = played.effect,
+    why = instead.effect
+  assert.equal(played.move.after, move.after)
+  assert.equal(reply.arrow.before, move.after)
   assert.equal(reply.arrow.from, 'f8')
   assert.equal(reply.arrow.to, 'c8')
   assert.equal(reply.text, 'Black’s rook can take White’s knight.')
-  assert.equal(instead.applied, undefined)
-  assert.equal(instead.arrow.to, 'd2')
-  assert.equal(why.applied.after, instead.arrow.after)
+  assert.equal(instead.move.before, move.before)
+  assert.equal(instead.move.to, 'd2')
   assert.equal(why.arrow.from, 'd2')
   assert.equal(why.arrow.to, 'a5')
   assert.match(why.text, /White’s queen attacks Black’s queen/)
   assert.match(why.text, /knight is still at risk/)
-  assert.ok(lesson.every((s) => !/[a-h][1-8]/.test(s.text)))
+  assert.ok(lesson.every((s) => !/[a-h][1-8]/.test(s.effect.text)))
 })
 
 test('a pinned piece cannot be presented as able to take a queen', () => {
@@ -72,14 +73,27 @@ test('a pinned piece cannot be presented as able to take a queen', () => {
   const [move] = variation(fen, ['e2e4'])
   const best = { pv: [move.lan, 'd4e4'] }
   const steps = coach(move, { best, played: best })
-  assert.ok(!steps.some((s) => s.text.includes('attacks Black’s queen')))
+  assert.ok(!steps.some((s) => s.effect.text.includes('attacks Black’s queen')))
 })
 
 test('checks point to the king and a discovered check names the actual attacker', () => {
   const fen = '4k3/8/8/8/8/8/4B3/4R1K1 w - - 0 1'
   const [move] = variation(fen, ['e2f3'])
   const best = { pv: [move.lan] }
-  const why = coach(move, { best, played: best }).at(-1)
+  const why = coach(move, { best, played: best }).at(-1).effect
   assert.deepEqual(why.arrow, { from: 'e1', to: 'e8' })
   assert.match(why.text, /rook attacks Black’s king/)
+})
+
+test('a top choice played in the game appears once and other moves retain their own explanation', () => {
+  const move = parseGame('1. e4').moves[0]
+  const best = { pv: ['e2e4', 'c7c6'] }
+  const alternative = { pv: ['g1f3', 'd7d5'] }
+  const choices = coach(move, { played: best, best, lines: [best, alternative] })
+  assert.equal(choices.length, 2)
+  assert.equal(choices[0].label, 'Played · Best move')
+  assert.equal(choices[0].effect.arrow.from, 'e4')
+  assert.equal(choices[1].move.to, 'f3')
+  assert.equal(choices[1].effect.arrow.from, 'f3')
+  assert.notEqual(choices[0].effect.text, choices[1].effect.text)
 })

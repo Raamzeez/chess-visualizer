@@ -9,20 +9,21 @@ export const glyph = (p) => '♚♛♜♝♞♟'['kqrbnp'.indexOf(p.type)]
 const tones = {
   danger: ['#d24439', '#f7b4a4'],
   good: ['#00815b', '#a9de9b'],
-  move: ['#bd7a13', '#f1d383'],
+  move: ['#ca5725', '#f8bc83'],
+  option: ['#376ab0', '#a6cbf9'],
 }
-function Focus({ arrow, center, tone }) {
+function Focus({ arrow, center, tone, shared, offset = 0, comparing }) {
   const [color] = tones[tone]
   const [x, y] = center(arrow.from),
     [a, b] = center(arrow.to)
   const distance = Math.hypot(x - a, y - b)
   const inset = Math.min(40, distance * 0.28)
-  const length = distance - 2 * inset
+  const length = distance - inset - (comparing && !arrow.captured ? 6 : inset)
   const head = Math.min(32, length * 0.63)
   const target = arrow.isEnPassant?.() ? arrow.to[0] + arrow.from[1] : arrow.to
   return (
     <g className="arrow" aria-label={arrow.from + ' to ' + arrow.to}>
-      {[...new Set([arrow.from, target])].map((square) => {
+      {[...new Set(shared ? [target] : [arrow.from, target])].map((square) => {
         const corners = [
           [-1, -1],
           [1, -1],
@@ -48,7 +49,7 @@ function Focus({ arrow, center, tone }) {
       })}
       {distance > 0 && (
         <g
-          transform={`translate(${x} ${y}) rotate(${(Math.atan2(b - y, a - x) * 180) / Math.PI}) translate(${inset} 0)`}
+          transform={`translate(${x} ${y}) rotate(${(Math.atan2(b - y, a - x) * 180) / Math.PI}) translate(${inset} ${offset})`}
         >
           <path
             fill={color}
@@ -62,7 +63,29 @@ function Focus({ arrow, center, tone }) {
     </g>
   )
 }
-function Board({ fen, flipped, three, tilt, arrow, tone, disable3d }) {
+function Tag({ move, center, tone, label, above }) {
+  const up = above ?? center(move.from)[1] > center(move.to)[1]
+  const [x, y] = center(move.to, 0, up ? -0.36 : 0.36)
+  const width = label === 'Played' ? 100 : 80
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect
+        x={-width / 2}
+        y="-18"
+        height="36"
+        width={width}
+        rx="10"
+        fill={tones[tone][0]}
+        stroke="white"
+        strokeWidth="2"
+      />
+      <text y="8" fill="white" fontSize="24" fontWeight="700">
+        {label}
+      </text>
+    </g>
+  )
+}
+function Board({ fen, flipped, three, tilt, arrow, tone, recommended, disable3d }) {
   const canvas = useRef(),
     scene = useRef()
   const [projection, setProjection] = useState(null)
@@ -74,9 +97,10 @@ function Board({ fen, flipped, three, tilt, arrow, tone, disable3d }) {
       const dark = ((i % 8) + Math.floor(i / 8)) % 2
       let paint = dark ? '#709081' : '#efdfbf'
       if (arrow && [arrow.from, arrow.to].includes(square)) paint = tones[tone][1]
+      if (recommended && [recommended.from, recommended.to].includes(square)) paint = tones.good[1]
       return { square, piece: board[j], paint }
     })
-  }, [fen, flipped, arrow, tone])
+  }, [fen, flipped, arrow, tone, recommended])
   useLayoutEffect(() => {
     if (!three) return
     try {
@@ -98,6 +122,13 @@ function Board({ fen, flipped, three, tilt, arrow, tone, disable3d }) {
     const i = cells.findIndex((c) => c.square === square)
     return xy((i % 8) - 3.5 + dx, Math.floor(i / 8) - 3.5 + dy)
   }
+  const shared = recommended && arrow.from === recommended.from
+  const sameTarget = recommended && arrow.to === recommended.to
+  // Compare directions on the board so two moves along the same ray stay visible.
+  function direction(m) {
+    return Math.atan2(m.to[1] - m.from[1], files.indexOf(m.to[0]) - files.indexOf(m.from[0]))
+  }
+  const offset = shared && direction(arrow) === direction(recommended) ? 21 : 0
   return (
     <div className={'board ' + (three ? 'solid' : 'flat')}>
       {three && <canvas ref={canvas} />}
@@ -105,7 +136,19 @@ function Board({ fen, flipped, three, tilt, arrow, tone, disable3d }) {
         viewBox={three ? '0 0 1000 850' : '0 0 1000 1000'}
         role="img"
         aria-label={
-          (arrow ? 'Highlight ' + arrow.from + ' to ' + arrow.to + '. ' : '') +
+          (recommended
+            ? 'Played ' +
+              arrow.from +
+              ' to ' +
+              arrow.to +
+              '. Best ' +
+              recommended.from +
+              ' to ' +
+              recommended.to +
+              '. '
+            : arrow
+              ? 'Highlight ' + arrow.from + ' to ' + arrow.to + '. '
+              : '') +
           cells
             .filter((c) => c.piece)
             .map(({ piece: p, square }) => side(p.color) + ' ' + pieces[p.type] + ' on ' + square)
@@ -137,7 +180,33 @@ function Board({ fen, flipped, three, tilt, arrow, tone, disable3d }) {
             </g>
           )
         })}
-        {arrow && <Focus {...{ arrow, center, tone }} />}
+        {arrow && <Focus {...{ arrow, center, tone }} comparing={!!recommended} offset={-offset} />}
+        {recommended && (
+          <>
+            <Focus
+              arrow={recommended}
+              center={center}
+              tone="good"
+              shared={shared}
+              comparing
+              offset={offset}
+            />
+            <Tag
+              move={arrow}
+              center={center}
+              label="Played"
+              tone="move"
+              above={sameTarget ? true : undefined}
+            />
+            <Tag
+              move={recommended}
+              center={center}
+              label="Best"
+              tone="good"
+              above={sameTarget ? false : undefined}
+            />
+          </>
+        )}
       </svg>
     </div>
   )

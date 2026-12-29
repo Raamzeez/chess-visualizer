@@ -75,7 +75,7 @@ export function describe(m, preview = false) {
     return side(m.color) + can + (preview ? 'move' : 'moves') + ' the king and rook together.'
   let text = actor + can
   if (m.captured) text += (preview ? 'take ' : 'takes ') + name(other(m.color), m.captured)
-  else text += preview ? 'move here' : 'moves here'
+  else text += preview ? 'move to ' + m.to : 'moves to ' + m.to
   if (m.promotion) text += ' and ' + (preview ? 'become' : 'becomes') + ' a ' + pieces[m.promotion]
   if (m.san.endsWith('#')) return text + '. Checkmate! The king has no escape.'
   if (m.san.endsWith('+')) return text + '. The other side must protect its king.'
@@ -105,12 +105,19 @@ function reason(first, reply, next, danger) {
   }
   if (board.isStalemate()) return { text: 'The other side has no legal moves. The game is a draw.' }
   const responses = board.moves({ verbose: true })
+  if (danger?.san.endsWith('#') && !responses.some((m) => m.san.endsWith('#'))) {
+    const king = board.findPiece({ type: 'k', color: first.color })[0]
+    return {
+      arrow: { from: king, to: king },
+      text: 'This stops ' + side(danger.color) + ' from winning on the next move.',
+    }
+  }
   const stillAtRisk =
     danger?.captured && responses.some((m) => m.to === danger.to && m.captured === danger.captured)
   // Check what the mover could legally take if given another turn, including pins.
   const turn = new Chess(first.after.replace(/ (w|b) (\S+) \S+ /, ' ' + first.color + ' $2 - '))
-  const attack = turn
-    .moves({ square: first.to, verbose: true })
+  const moves = turn.moves({ square: first.to, verbose: true })
+  const attack = moves
     .filter(
       (m) =>
         m.captured &&
@@ -154,47 +161,70 @@ function reason(first, reply, next, danger) {
     new Chess(first.before).isAttacked(first.from, other(first.color))
   )
     return { arrow: first, text: actor + ' moves out of danger.' }
+  const center = ['e4', 'd4', 'e5', 'd5'].find(
+    (square) => !board.get(square) && board.attackers(square, first.color).includes(first.to),
+  )
+  if (center && (first.piece === 'p' || moves.some((m) => m.to === center)))
+    return {
+      arrow: { from: first.to, to: center },
+      text: actor + ' covers the center square ' + center + '.',
+    }
   if (['b', 'n'].includes(first.piece) && '18'.includes(first.from[1]))
     return { arrow: first, text: actor + ' comes off the back row and into play.' }
-  if (reply) return { label: 'Next', arrow: reply, text: describe(reply, true) }
+  if (reply) return { reply: true, arrow: reply, text: describe(reply, true) }
   return { arrow: first, text: describe(first) }
 }
 
-export function coach(move, { best, played }) {
-  const [first, reply, next] = variation(move.before, best.pv.slice(0, 3))
-  const same = move.lan === first.lan
-  const steps = [
-    {
-      label: 'Played',
-      applied: move,
-      arrow: move,
-      text: describe(move),
-      tone: same ? 'good' : 'move',
-    },
-  ]
-  const sign = move.color === 'w' ? 1 : -1
-  const danger = variation(move.before, played.pv.slice(0, 2))[1]
-  if (!same && danger) {
-    const urgent = !!danger.captured || /[+#]$/.test(danger.san) || played.mate * sign < 0
-    const text = danger.san.endsWith('#')
-      ? name(danger.color, danger.piece) + ' can end the game in one move.'
-      : describe(danger, true)
-    steps.push({
-      label: 'Reply',
-      applied: move,
-      arrow: danger,
-      text,
-      tone: urgent ? 'danger' : 'move',
+export function moveName(move) {
+  if (move.isKingsideCastle()) return 'Castle kingside'
+  if (move.isQueensideCastle()) return 'Castle queenside'
+  const piece = pieces[move.piece]
+  const action = move.captured ? ' takes ' + pieces[move.captured] + ' on ' : ' to '
+  return (
+    piece[0].toUpperCase() +
+    piece.slice(1) +
+    action +
+    move.to +
+    (move.promotion ? ' → ' + pieces[move.promotion] : '')
+  )
+}
+
+export function coach(move, { best, played, lines = [best] }) {
+  const [, danger] = variation(move.before, played.pv.slice(0, 2))
+  const same = move.lan === best.pv[0]
+  const choices = []
+  if (!same) {
+    const effect = danger
+      ? {
+          arrow: danger,
+          reply: true,
+          text: danger.san.endsWith('#')
+            ? name(danger.color, danger.piece) + ' can end the game in one move.'
+            : describe(danger, true),
+        }
+      : { arrow: move, text: describe(move) }
+    choices.push({ label: 'Played', tone: 'move', move, line: played, effect })
+  }
+  for (const [i, line] of lines.entries()) {
+    if (i && line.pv[0] === move.lan) continue
+    const [first, reply, next] = variation(move.before, line.pv.slice(0, 3))
+    const effect = reason(first, reply, next, same ? null : danger)
+    if (effect.arrow === first && reply) {
+      effect.arrow = reply
+      effect.reply = true
+    }
+    const mate = line.mate * (move.color === 'w' ? 1 : -1)
+    if (mate > 0 && !first.san.endsWith('#'))
+      effect.text += ' ' + side(first.color) + ' can force checkmate in ' + mate + '.'
+    choices.push({
+      label: i ? 'Option ' + (i + 1) : same ? 'Played · Best move' : 'Best move',
+      tone: i ? 'option' : 'good',
+      move: first,
+      line,
+      effect,
     })
   }
-  if (!same)
-    steps.push({ label: 'Instead', arrow: first, text: describe(first, true), tone: 'good' })
-  const why = reason(first, reply, next, same ? null : danger)
-  if (best.mate * sign > 0 && !first.san.endsWith('#'))
-    why.text += ' ' + side(first.color) + ' can force checkmate in ' + Math.abs(best.mate) + '.'
-  if (!same || why.text !== steps[0].text)
-    steps.push({ label: 'Why', applied: first, tone: 'good', ...why })
-  return steps
+  return choices
 }
 
 export function outcome(line, moves) {
